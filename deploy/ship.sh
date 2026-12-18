@@ -18,7 +18,7 @@ echo "1/5 build image edunis-app:latest"
 docker build -t edunis-app:latest .
 
 echo "2/5 export mobile web app"
-(cd mobile && rm -rf dist && npx expo export -p web)
+(cd mobile && rm -rf dist && npx expo export -p web --clear)
 tar -C mobile/dist -czf "$TMP/app-web.tgz" .
 
 echo "3/5 back up the server database (skipped on the first install)"
@@ -31,4 +31,4 @@ ssh "$EDUNIS_SSH" "set -e; cd '$DIR'; git pull --ff-only; rm -rf app-web.new; mk
 
 echo "5/5 restart"
 ssh "$EDUNIS_SSH" "cd '$DIR' && docker compose up -d && docker image prune -f >/dev/null && docker compose ps"
-echo "Done. Check https://dash.edunis.uz and https://app.edunis.uz"
+echo "Done. Check https://dash.cybertron.uz and https://app.cybertron.uz"

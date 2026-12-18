@@ -4,8 +4,8 @@ Target: Ubuntu VPS, 2 vCPU, 1 GB RAM + 2 GB swap, already running its own Caddy 
 
 | Address | What it serves |
 |---|---|
-| `https://dash.edunis.uz` | Web dashboard (administration, finance, teachers on a computer) |
-| `https://app.edunis.uz` | Mobile app in the browser (iPhone users); the Android APK talks to the same address |
+| `https://dash.cybertron.uz` | Web dashboard (administration, finance, teachers on a computer) |
+| `https://app.cybertron.uz` | Mobile app in the browser (iPhone users); the Android APK talks to the same address |
 
 How it fits on the small server:
 
@@ -16,9 +16,11 @@ How it fits on the small server:
   for one school (`shared_buffers=96MB`, `max_connections=30`); Node's heap is capped at 256 MB.
 - The container listens on `127.0.0.1:5173` only: the outside world reaches it through Caddy.
 
-## 1. DNS
+## 1. DNS / tunnel
 
-Two `A` records pointing at the server's IP: `dash.edunis.uz` and `app.edunis.uz`.
+Either two `A` records pointing at the server's IP (then Caddy, below), or a Cloudflare tunnel with two public
+hostnames, both to `http://localhost:5173`: `dash.cybertron.uz` and `app.cybertron.uz`. The container tells
+them apart by host name (`MOBILE_HOSTS`), so no other routing is needed.
 
 ## 2. Server, once
 
@@ -82,6 +84,6 @@ Copy `/opt/edunis/backups` to a second place as well. Test a restore once.
 
 ## 6. Checks after each release
 
-- `https://dash.edunis.uz` signs in; `https://app.edunis.uz` signs in as a teacher, a parent and a pupil.
+- `https://dash.cybertron.uz` signs in; `https://app.cybertron.uz` signs in as a teacher, a parent and a pupil.
 - `docker stats --no-stream`: the EduNIS container stays well under 640 MB.
 - `free -m`: MongoDB and CTFd still have room.

@@ -4,7 +4,13 @@ services:
     init: true
     stop_grace_period: 45s
     environment:
-      APP_ORIGIN: http://localhost:5173,http://127.0.0.1:5173
+      # Sites allowed to send signed-in web requests. Add the public addresses in .env (APP_ORIGIN=...).
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:5173,http://127.0.0.1:5173}
+      # Behind Caddy or cloudflared: trust X-Forwarded-For from the local proxy, so each visitor keeps their own IP.
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      # Host(s) that get the mobile app's web build instead of the dashboard (e.g. app.cybertron.uz).
+      MOBILE_HOSTS: ${MOBILE_HOSTS:-}
+      MOBILE_WEB_DIST: /app/mobile-web
       WEB_DIST: /app/apps/web/dist
       HOST: 0.0.0.0
       POSTGRES_DB: edunis
@@ -30,6 +36,8 @@ services:
       start_period: 30s
     volumes:
       - edunis_data:/var/lib/postgresql/data
+      # Expo web export of the mobile app (npx expo export -p web); deploy/ship.sh copies it to ./app-web.
+      - ${MOBILE_WEB_DIR:-./mobile/dist}:/app/mobile-web:ro
   # Telegram notifications from the school's own Telegram account. Off by default:
   # docker compose --profile telegram up -d   (see services/telegram/README.md)
   telegram:

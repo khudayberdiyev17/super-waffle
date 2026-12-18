@@ -142,6 +142,36 @@ async function main() {
   // File uploads arrive as the raw request body (task and answer attachments, 30 MB at most;
   // the content itself is screened in file-check.ts).
   app.use("/api/files", express.raw({ type: () => true, limit: "30mb" }));
+  // The mobile app's web build (Expo export) on its own host, e.g. app.cybertron.uz: iPhone users open it in
+  // the browser, and its /api calls stay on the same site. Every other host gets the web dashboard below.
+  const mobileRoot = process.env.MOBILE_WEB_DIST;
+  const mobileHosts = new Set((process.env.MOBILE_HOSTS || "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean));
+  if (mobileRoot && mobileHosts.size) {
+    const serveMobile = express.static(mobileRoot, {
+      index: false,
+      setHeaders: (res, path) => {
+        // Hashed bundles never change; anything else is checked on every visit.
+        res.setHeader("Cache-Control", /[\\/]_expo[\\/]static[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "no-cache");
+      },
+    });
+    app.use((req: Request, res: Response, next: (e?: unknown) => void) => {
+      if (!mobileHosts.has(req.hostname.toLowerCase()) || /^\/api(?:\/|$)/.test(req.path)) return next();
+      // The sign-in token lives in the browser's storage here, so scripts may come only from this site.
+      res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      );
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+      serveMobile(req, res, () => {
+        if (req.method !== "GET" && req.method !== "HEAD") return next();
+        res.setHeader("Cache-Control", "no-cache");
+        res.sendFile(join(mobileRoot, "index.html"), (e) => {
+          if (e && !res.headersSent) res.status(503).type("text/plain").send("Mobil ilova hali o‘rnatilmagan");
+        });
+      });
+    });
+  }
   const webRoot = process.env.WEB_DIST;
   if (webRoot) {
     app.use(express.static(webRoot, { index: false }));

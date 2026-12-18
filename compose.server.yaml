@@ -1,6 +1,7 @@
 # Overrides for the small shared VPS (2 vCPU, 1 GB RAM) that already runs its own Caddy, MongoDB and CTFd.
 #
-# - No Caddy here: the server's Caddy (deploy/Caddyfile.host) serves dash.edunis.uz and app.edunis.uz.
+# - No Caddy here: the server's Caddy (deploy/Caddyfile.host) or a Cloudflare tunnel serves dash.cybertron.uz
+#   and app.cybertron.uz; the container itself tells the two apart by host name.
 # - No build here: the image is built on a bigger machine and copied over (deploy/ship.sh);
 #   building on 1 GB RAM runs out of memory.
 # - Memory is capped so EduNIS cannot starve the other services.
@@ -17,12 +18,15 @@ services:
     environment:
       NODE_ENV: production
       TRUST_PROXY: "1"
-      APP_ORIGIN: https://dash.edunis.uz,https://app.edunis.uz
+      APP_ORIGIN: https://dash.cybertron.uz,https://app.cybertron.uz
+      MOBILE_HOSTS: app.cybertron.uz
       NODE_OPTIONS: --max-old-space-size=256
       # One school: few connections, small caches. Postgres and Node share the 640 MB cap.
       PG_EXTRA_ARGS: >-
         -c shared_buffers=96MB -c effective_cache_size=256MB -c work_mem=4MB
         -c maintenance_work_mem=32MB -c max_connections=30 -c max_wal_size=512MB
+    volumes:
+      - ./app-web:/app/mobile-web:ro
     logging:
       driver: json-file
       options: { max-size: "20m", max-file: "5" }

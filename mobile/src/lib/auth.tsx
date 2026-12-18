@@ -9,7 +9,7 @@ const K_TOKEN = "edunis.token";
 const APP_ROLES = ["TEACHER", "PARENT", "STUDENT"];
 /** Parents and students share the family cabinet; teachers get the journal. */
 export const isFamily = (role?: string | null) => role === "PARENT" || role === "STUDENT";
-/** In the browser (app.edunis.uz) the API is on the same site, so the page's own origin is the server. */
+/** In the browser (app.cybertron.uz) the API is on the same site, so the page's own origin is the server. */
 export const SAME_ORIGIN = Platform.OS === "web" && typeof location !== "undefined" && location.protocol === "https:";
 /** Default school server: the page's origin on the web, else app.json → expo.extra.apiUrl. */
 export const DEFAULT_SERVER = SAME_ORIGIN ? location.origin : String((Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ?? "");
