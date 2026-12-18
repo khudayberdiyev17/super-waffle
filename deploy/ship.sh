@@ -42,7 +42,7 @@ if [ "${MOBILE_UPDATE:-auto}" = 0 ]; then
 elif [ "${MOBILE_UPDATE:-auto}" != 1 ] && [ -n "$LAST" ] && git diff --quiet "$LAST" HEAD -- mobile/; then
   echo "no changes in mobile/ since $LAST"
 else
-  (cd mobile && npx -y eas-cli@latest update --branch preview --message "$(git log -1 --pretty=%s)" --non-interactive)
+  (cd mobile && npx -y eas-cli@latest update --branch preview --environment preview --platform android --message "$(git log -1 --pretty=%s)" --non-interactive)
   git rev-parse HEAD > .local-eas-update
 fi
 echo "Done. Check https://dash.cybertron.uz and https://app.cybertron.uz"
