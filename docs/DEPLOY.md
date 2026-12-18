@@ -66,8 +66,11 @@ over, runs `git pull` on the server and restarts the container. Nothing is built
 too little). Database migrations (`apps/api/prisma/migrations`) run by themselves when the container starts.
 
 - Web dashboard, API, `app.cybertron.uz`: live once `ship.sh` prints "Done" (about a minute of downtime).
-- Android APK: a new APK is needed only for changes in `mobile/`; build it with
+- Android app: `ship.sh` sends changes in `mobile/` to installed apps with EAS Update (step 6); phones
+  pick them up the next time the app is opened. A new APK is needed only for native changes (a new native
+  package, permissions, icon or name, an Expo SDK upgrade): raise `version` in `mobile/app.json`, then
   `cd mobile && npx eas-cli build -p android --profile preview` and send the new link to users.
+  Undo a bad update: `cd mobile && npx eas-cli update:republish --branch preview` (picks an earlier one).
 - If something breaks, the backup taken a moment earlier is in `backups/` on the server.
 
 ## 4. First start: the owner admin
