@@ -1,16 +1,34 @@
-# EduNIS sites for the server's own Caddy (not needed when a Cloudflare tunnel fronts the server) (/etc/caddy/Caddyfile). Append these two blocks there,
-# then: sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
-# Caddy gets the Let's Encrypt certificates itself once both DNS A records point at this server.
+# EduNIS sites for the server's own Caddy, behind Cloudflare's proxy (orange-cloud DNS records).
+# Append everything below to /etc/caddy/Caddyfile, then:
+#   sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+#
+# TLS between Cloudflare and this server uses a Cloudflare Origin Certificate (Cloudflare dashboard:
+# SSL/TLS > Origin Server > Create certificate, hosts *.cybertron.uz and cybertron.uz). Save it as
+# /etc/caddy/certs/cybertron-origin.pem and the key as /etc/caddy/certs/cybertron-origin.key, readable by
+# the caddy user only, and set SSL/TLS mode to "Full (strict)". Let's Encrypt is not used here: its
+# challenges do not pass reliably through Cloudflare's proxy, which ends in error 525.
 #
 # The EduNIS container listens on 127.0.0.1:5173 only (compose.yaml), so it is reachable only through Caddy.
 
-# Web dashboard: administration, finance, teachers on a computer.
-dash.cybertron.uz {
+# Only Cloudflare may talk to these sites directly (https://www.cloudflare.com/ips/). That also makes the
+# CF-Connecting-IP header trustworthy, so the API sees each visitor's real IP (sign-in rate limits are per IP).
+(edunis_cloudflare) {
+	tls /etc/caddy/certs/cybertron-origin.pem /etc/caddy/certs/cybertron-origin.key
+	@not_cloudflare not remote_ip 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+	abort @not_cloudflare
 	encode zstd gzip
 	# Uploads are capped at 30 MB by the API; a little headroom for the request itself.
 	request_body {
 		max_size 32MB
 	}
+	reverse_proxy 127.0.0.1:5173 {
+		header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+	}
+}
+
+# Web dashboard: administration, finance, teachers on a computer.
+dash.cybertron.uz {
+	import edunis_cloudflare
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
@@ -19,21 +37,16 @@ dash.cybertron.uz {
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		-Server
 	}
-	reverse_proxy 127.0.0.1:5173
 }
 
 # Mobile app in the browser (iPhone users, and anyone without the APK); the Android APK talks to it too.
 # The container serves the app's web build for this host itself (MOBILE_HOSTS), with its own CSP.
 app.cybertron.uz {
-	encode zstd gzip
-	request_body {
-		max_size 32MB
-	}
+	import edunis_cloudflare
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Frame-Options "DENY"
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		-Server
 	}
-	reverse_proxy 127.0.0.1:5173
 }
