@@ -53,12 +53,22 @@ sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
 
 ## 3. Ship a version (from the workstation)
 
+Every change follows the same three steps, all on the workstation (Git Bash, in the Edunis folder):
+
 ```bash
-EDUNIS_SSH=ubuntu@<server IP> deploy/ship.sh
+git add -A && git commit -m "What changed"
+git push
+EDUNIS_SSH=ubuntu@80.225.243.175 EDUNIS_DIR=/home/ubuntu/Edunis/super-waffle deploy/ship.sh
 ```
 
-It builds the image, exports the mobile web app, backs up the server's database (from the second run on),
-copies both over, runs `git pull` on the server and restarts the container. Push the code to the repository first.
+`ship.sh` builds the image here, exports the mobile web app, backs up the server's database, copies both
+over, runs `git pull` on the server and restarts the container. Nothing is built on the server (1 GB RAM is
+too little). Database migrations (`apps/api/prisma/migrations`) run by themselves when the container starts.
+
+- Web dashboard, API, `app.cybertron.uz`: live once `ship.sh` prints "Done" (about a minute of downtime).
+- Android APK: a new APK is needed only for changes in `mobile/`; build it with
+  `cd mobile && npx eas-cli build -p android --profile preview` and send the new link to users.
+- If something breaks, the backup taken a moment earlier is in `backups/` on the server.
 
 ## 4. First start: the owner admin
 
