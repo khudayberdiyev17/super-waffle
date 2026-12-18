@@ -42,8 +42,17 @@
       "typedRoutes": true
     },
     "extra": {
-      "apiUrl": "https://app.cybertron.uz"
+      "apiUrl": "https://app.cybertron.uz",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "970f28aa-6731-450d-8947-b3343554a7be"
+      }
     },
-    "backgroundColor": "#012049"
+    "backgroundColor": "#012049",
+    "owner": "cybertron_security"
   }
 }
