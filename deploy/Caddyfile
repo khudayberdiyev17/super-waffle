@@ -1,0 +1,20 @@
+# HTTPS front for EduNIS. Caddy obtains and renews the Let's Encrypt certificate itself.
+{$EDUNIS_DOMAIN} {
+	encode zstd gzip
+
+	# Uploads are capped at 30 MB by the API; leave a little headroom for the request itself.
+	request_body {
+		max_size 32MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	reverse_proxy db:3001
+}

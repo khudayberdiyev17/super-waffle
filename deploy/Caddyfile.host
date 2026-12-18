@@ -1,0 +1,54 @@
+# EduNIS sites for the server's own Caddy (/etc/caddy/Caddyfile). Append these two blocks there,
+# then: sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+# Caddy gets the Let's Encrypt certificates itself once both DNS A records point at this server.
+#
+# The EduNIS container listens on 127.0.0.1:5173 only (compose.yaml), so it is reachable only through Caddy.
+
+# Web dashboard: administration, finance, teachers on a computer.
+dash.edunis.uz {
+	encode zstd gzip
+	# Uploads are capped at 30 MB by the API; a little headroom for the request itself.
+	request_body {
+		max_size 32MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+	reverse_proxy 127.0.0.1:5173
+}
+
+# Mobile app in the browser (iPhone users, and anyone without the APK); the Android APK talks to it too.
+# Static files are the Expo web export copied by deploy/ship.sh; /api goes to the same container.
+app.edunis.uz {
+	encode zstd gzip
+	request_body {
+		max_size 32MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		# The sign-in token lives in the browser's storage here, so scripts may come only from this site.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+	handle /api/* {
+		reverse_proxy 127.0.0.1:5173
+	}
+	handle {
+		root * /opt/edunis/app-web
+		# Hashed bundles never change; the page itself is always fetched fresh.
+		@hashed path /_expo/static/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		header /index.html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

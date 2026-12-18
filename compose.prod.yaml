@@ -1,0 +1,34 @@
+# Production overrides. Run on the VPS with:
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+services:
+  db:
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      TRUST_PROXY: "1"
+      APP_ORIGIN: https://${EDUNIS_DOMAIN:?Set EDUNIS_DOMAIN}
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      EDUNIS_DOMAIN: ${EDUNIS_DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+volumes:
+  caddy_data:
+  caddy_config:

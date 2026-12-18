@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.env
+*.log
+*.tsbuildinfo
+.local-admin.txt
+.local-accounts.csv
+backups/
+
+# Build output and server-side copies
+mobile/dist/
+app-web/
+app-web.*/
+.local-*
+*.dump
+build.local.log
+# Screenshots of a third-party app used only as a local UX reference
+mobile/reference/

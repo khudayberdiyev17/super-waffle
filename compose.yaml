@@ -1,0 +1,52 @@
+services:
+  db:
+    build: .
+    init: true
+    stop_grace_period: 45s
+    environment:
+      APP_ORIGIN: http://localhost:5173,http://127.0.0.1:5173
+      WEB_DIST: /app/apps/web/dist
+      HOST: 0.0.0.0
+      POSTGRES_DB: edunis
+      POSTGRES_USER: edunis
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      # Parent notifications (Sozlamalar → Xabarnomalar). Empty values leave the channel off.
+      ESKIZ_EMAIL: ${ESKIZ_EMAIL:-}
+      ESKIZ_PASSWORD: ${ESKIZ_PASSWORD:-}
+      ESKIZ_FROM: ${ESKIZ_FROM:-4546}
+      # Key that encrypts passwords saved in Sozlamalar → Integratsiyalar. Defaults to POSTGRES_PASSWORD;
+      # if you set it, never change it later (saved secrets would have to be typed again).
+      SECRETS_KEY: ${SECRETS_KEY:-}
+      TELEGRAM_WORKER_TOKEN: ${TELEGRAM_WORKER_TOKEN:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+    ports:
+      # EDUNIS_BIND=0.0.0.0 opens the app to phones on the same Wi-Fi (mobile app testing).
+      - "${EDUNIS_BIND:-127.0.0.1}:5173:3001"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U edunis -d edunis && node -e \"fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 30s
+    volumes:
+      - edunis_data:/var/lib/postgresql/data
+  # Telegram notifications from the school's own Telegram account. Off by default:
+  # docker compose --profile telegram up -d   (see services/telegram/README.md)
+  telegram:
+    profiles: ["telegram"]
+    build: ./services/telegram
+    init: true
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      EDUNIS_URL: http://db:3001
+      TELEGRAM_WORKER_TOKEN: ${TELEGRAM_WORKER_TOKEN:-}
+      TG_API_ID: ${TG_API_ID:-}
+      TG_API_HASH: ${TG_API_HASH:-}
+    volumes:
+      - telegram_data:/data
+volumes:
+  edunis_data:
+  telegram_data:
