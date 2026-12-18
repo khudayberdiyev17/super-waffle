@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "EduNIS",
+    "slug": "edunis",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "uz.edunis.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#012049",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "uz.edunis.app",
+      "versionCode": 1
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "name": "EduNIS",
+      "shortName": "EduNIS",
+      "description": "EduNIS — o'qituvchi, ota-ona va o'quvchi kabineti",
+      "themeColor": "#012049",
+      "backgroundColor": "#012049",
+      "lang": "uz",
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font"
+    ],
+    "scheme": "edunis",
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "apiUrl": "https://app.edunis.uz"
+    },
+    "backgroundColor": "#012049"
+  }
+}
