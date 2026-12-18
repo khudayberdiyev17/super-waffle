@@ -19,7 +19,10 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "uz.edunis.app",
-      "versionCode": 1
+      "versionCode": 1,
+      "runtimeVersion": {
+        "policy": "appVersion"
+      }
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -53,6 +56,9 @@
       }
     },
     "backgroundColor": "#012049",
-    "owner": "cybertron_security"
+    "owner": "cybertron_security",
+    "updates": {
+      "url": "https://u.expo.dev/970f28aa-6731-450d-8947-b3343554a7be"
+    }
   }
 }
