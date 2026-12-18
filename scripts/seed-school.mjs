@@ -13,14 +13,27 @@
  * Usage (from the Edunis folder, app running on http://localhost:5173):
  *   node scripts/seed-school.mjs .local-admin.txt
  * Login data for every created account is written to .local-accounts.csv (local use only).
+ *
+ * Optional environment:
+ *   SEED_SIZE=small   one class per grade (1-A … 11-A), 120 pupils, 20 teachers; default: two classes, ~450 pupils.
+ *   SEED_API, SEED_ORIGIN, SEED_PSQL   where the API and the database are, e.g. when run inside the container:
+ *     SEED_API=http://127.0.0.1:3001/api/ SEED_ORIGIN=https://dash.example.uz
+ *     SEED_PSQL="psql -h 127.0.0.1 -U edunis -d edunis"   (PGPASSWORD from POSTGRES_PASSWORD)
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import * as D from "./seed-data.mjs";
 
-const BASE = "http://localhost:5173/api/";
-const ORIGIN = "http://localhost:5173";
+const BASE = process.env.SEED_API || "http://localhost:5173/api/";
+const ORIGIN = process.env.SEED_ORIGIN || "http://localhost:5173";
+const PSQL = process.env.SEED_PSQL || "docker compose exec -T db psql -U edunis -d edunis";
+const SMALL = process.env.SEED_SIZE === "small";
+const LETTERS = SMALL ? ["A"] : ["A", "B"];
+// small: 120 pupils over 11 classes; default: 17-24 per class.
+const classSize = (index) => (SMALL ? (index < 10 ? 11 : 10) : int(17, 24));
+const SMALL_TEACHERS = { primary: 4, eng: 2, rus: 1, ona: 2, mat: 2, tarix: 1, geo: 1, bio: 1, fiz: 1, kim: 1, info: 1, pe: 1, mus: 1, art: 1 };
+const teacherCount = (p) => (SMALL ? SMALL_TEACHERS[p.pool] : p.count);
 const txt = readFileSync(process.argv[2] ?? ".local-admin.txt", "utf8");
 const OWNER = { phone: /Phone:\s*(\S+)/.exec(txt)[1], password: /Password:\s*(\S+)/.exec(txt)[1] };
 
@@ -128,12 +141,14 @@ async function pool(items, n, fn) {
   });
   await Promise.all(workers);
 }
-const sql = (q) => execSync("docker compose exec -T db psql -U edunis -d edunis -tAq -v ON_ERROR_STOP=1", { input: q, encoding: "utf8", maxBuffer: 1 << 28 }).trim();
+const sql = (q) => execSync(`${PSQL} -tAq -v ON_ERROR_STOP=1`, { input: q, encoding: "utf8", maxBuffer: 1 << 28 }).trim();
 const csv = (v) => (v === null || v === undefined ? "" : `"${String(v).replace(/"/g, '""')}"`);
 function copy(table, cols, rows) {
   if (!rows.length) return;
   const body = rows.map((r) => r.map(csv).join(",")).join("\n");
-  execSync(`docker compose exec -T db psql -U edunis -d edunis -v ON_ERROR_STOP=1 -c "COPY \\"${table}\\"(${cols.map((c) => `\\"${c}\\"`).join(",")}) FROM STDIN WITH (FORMAT csv)"`, { input: body + "\n", encoding: "utf8", maxBuffer: 1 << 28 });
+  // COPY and its rows both go through stdin, so the command needs no shell quoting.
+  const head = `COPY "${table}"(${cols.map((c) => `"${c}"`).join(",")}) FROM STDIN WITH (FORMAT csv);`;
+  execSync(`${PSQL} -q -v ON_ERROR_STOP=1`, { input: `${head}\n${body}\n\\.\n`, encoding: "utf8", maxBuffer: 1 << 28 });
 }
 
 /* ───────────── people generation ───────────── */
@@ -356,7 +371,7 @@ log("administration: 6 accounts");
 /* teachers */
 const teachers = []; // { id, name, phone, password, pool, subjects, load }
 for (const p of D.TEACHER_POOLS)
-  for (let i = 0; i < p.count; i++) {
+  for (let i = 0; i < teacherCount(p); i++) {
     const g = p.gender === "F" ? (chance(0.85) ? "F" : "M") : chance(0.8) ? "M" : "F";
     const u = await account(owner, "TEACHER", adult(g), p.title);
     teachers.push({ ...u, pool: p.pool, subjects: p.subjects, load: 0, lazy: chance(0.15) });
@@ -370,7 +385,7 @@ const upper = shuffle(teachers.filter((t) => t.pool !== "primary" && !["pe", "mu
 let pi = 0,
   ui = 0;
 for (let grade = 1; grade <= 11; grade++)
-  for (const letter of ["A", "B"]) {
+  for (const letter of LETTERS) {
     const homeroom = grade <= 4 ? primary[pi++] : upper[ui++];
     const c = await owner.post("academics/classes", { yearId: year.id, name: `${grade}-${letter}`, grade, language: "uz", maxStudents: 26, homeroomTeacherId: homeroom.id });
     classes.push({ id: c.id, name: `${grade}-${letter}`, grade, homeroom, students: [] });
@@ -382,7 +397,7 @@ const secretary = await session(staff.secretary.phone, staff.secretary.password,
 const families = [];
 const students = []; // { id, code, name, gender, classId, grade, family }
 for (const c of classes) {
-  const size = int(17, 24);
+  const size = classSize(classes.indexOf(c));
   for (let i = 0; i < size; i++) {
     // About one child in eight has an older or younger sibling already at the school.
     const sibling = families.length && chance(0.12) ? pick(families.filter((f) => f.kids.every((k) => k.grade !== c.grade))) : null;
