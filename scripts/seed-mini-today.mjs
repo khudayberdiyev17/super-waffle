@@ -10,7 +10,9 @@ import { randomBytes, scryptSync } from "node:crypto";
 
 const BASE = "http://localhost:5173/api/";
 const ORIGIN = "http://localhost:5173";
-const OWNER_PHONE = "+998884055090";
+// The owner admin's phone, e.g. OWNER_PHONE=+998901234567 node scripts/...
+const OWNER_PHONE = process.env.OWNER_PHONE ?? "";
+if (!/^\+998\d{9}$/.test(OWNER_PHONE)) throw new Error("Set OWNER_PHONE=+998XXXXXXXXX");
 const PERIODS = [["08:00", "08:45"], ["08:55", "09:40"], ["09:50", "10:35"], ["10:55", "11:40"], ["11:50", "12:35"], ["12:45", "13:30"], ["13:40", "14:25"]];
 const psql = (sql) => execFileSync("docker", ["exec", "-i", "edunis-db-1", "psql", "-U", "edunis", "-d", "edunis", "-v", "ON_ERROR_STOP=1", "-At"], { input: sql }).toString().trim();
 const minutes = (s) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
