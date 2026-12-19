@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { FamilyScreen } from "../../components/familyKit";
 import { FileAttach } from "../../components/fileAttach";
+import { FileLink } from "../../components/fileLink";
 import { Sheet } from "../../components/shell";
 import {
   Button,
@@ -164,12 +165,7 @@ function Body({ child }: { child: CabinetChild }) {
                 <Text style={st.desc}>{t.description}</Text>
               ) : null}
               {t.file ? (
-                <View style={st.file}>
-                  <Ionicons name="attach" size={16} color={c.muted} />
-                  <Text style={st.meta} numberOfLines={1}>
-                    {t.file.name} (faylni web-saytdan oching)
-                  </Text>
-                </View>
+                <FileLink file={t.file} onError={(m) => toast.show(m, "error")} />
               ) : null}
               {t.submission ? (
                 <View style={st.answer}>
@@ -178,12 +174,7 @@ function Body({ child }: { child: CabinetChild }) {
                     <Text style={st.desc}>{t.submission.answer}</Text>
                   ) : null}
                   {t.submission.file ? (
-                    <View style={st.file}>
-                      <Ionicons name="document-attach" size={16} color={c.primary} />
-                      <Text style={st.meta} numberOfLines={1}>
-                        {t.submission.file.name}
-                      </Text>
-                    </View>
+                    <FileLink file={t.submission.file} onError={(m) => toast.show(m, "error")} />
                   ) : null}
                   {t.submission.feedback ? (
                     <View
@@ -321,7 +312,6 @@ const st = StyleSheet.create({
   pillText: { fontSize: 12, fontWeight: "700" },
   title: { fontSize: 17, fontWeight: "800", color: c.fg },
   desc: { fontSize: 15, color: c.fgSoft, lineHeight: 21 },
-  file: { flexDirection: "row", alignItems: "center", gap: 6 },
   answer: {
     borderTopWidth: 1,
     borderTopColor: c.border,

@@ -8,6 +8,7 @@ import { api, type TaskDetail } from "../../lib/api";
 import { dueLabel, longDate } from "../../lib/format";
 import { c, markColor } from "../../lib/theme";
 import { useLoad } from "../../lib/useLoad";
+import { FileLink } from "../../components/fileLink";
 import { AppBar } from "../../components/shell";
 
 const STATES: Record<string, { label: string; fg: string; bg: string }> = {
@@ -138,13 +139,7 @@ function Review({ row, data, onClose, onSaved, onError }: { row: Row | null; dat
                 <Text style={{ color: c.muted, fontSize: 13 }}>Yuborilgan: {longDate(s.submittedAt.slice(0, 10))}</Text>
                 <Text style={{ fontSize: 16, color: c.fg, lineHeight: 22 }}>{s.answer || "Matn yozilmagan"}</Text>
                 {s.file ? (
-                  <View style={st.file}>
-                    <Ionicons name="document-attach" size={18} color={c.primary} />
-                    <Text style={{ flex: 1, color: c.fgSoft }} numberOfLines={1}>
-                      {s.file.name}
-                    </Text>
-                    <Text style={{ color: c.muted, fontSize: 12 }}>Web'da ochiladi</Text>
-                  </View>
+                  <FileLink file={s.file} onError={onError} />
                 ) : null}
               </Card>
               {data.canEdit ? (
@@ -185,7 +180,6 @@ const st = StyleSheet.create({
   pill: { alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
   mark: { fontSize: 22, fontWeight: "800", minWidth: 28, textAlign: "center" },
   sheetHead: { flexDirection: "row", alignItems: "center", padding: 16, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.card },
-  file: { flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 10, backgroundColor: c.surface, marginTop: 4 },
   label: { fontSize: 14, fontWeight: "600", color: c.fgSoft },
   markBtn: { width: 48, height: 44, borderWidth: 1.5, borderRadius: 10, alignItems: "center", justifyContent: "center" },
 });

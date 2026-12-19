@@ -7,6 +7,7 @@
  * task or answer they belong to.
  */
 import { Body, ConflictException, HttpException, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
 import type { Prisma } from "@prisma/client";
 import { current } from "./auth";
@@ -63,6 +64,36 @@ async function taskOf(tx: Tx | typeof db, id: string) {
   return h;
 }
 
+/** Signs short-lived download links. The key lives in memory only, so a restart voids all open links. */
+const LINK_KEY = randomBytes(32);
+const LINK_MS = 2 * 60 * 1000;
+const signLink = (id: string, until: number) => createHmac("sha256", LINK_KEY).update(`${id}:${until}`).digest("hex");
+function linkValid(id: string, until: unknown, sig: unknown) {
+  if (typeof until !== "string" || !/^\d{13}$/.test(until) || typeof sig !== "string" || !/^[0-9a-f]{64}$/.test(sig)) return false;
+  return Number(until) > Date.now() && timingSafeEqual(Buffer.from(sig, "hex"), Buffer.from(signLink(id, Number(until)), "hex"));
+}
+
+/** Throws unless this account may see the file through a task or an answer. */
+async function checkFileAccess(u: { id: string; role: string }, id: string) {
+  const f = await db.storedFile.findUnique({ where: { id }, select: { createdById: true, homework: { select: { assignmentId: true } }, submissions: { select: { studentId: true, homework: { select: { assignmentId: true } } } } } });
+  if (!f) throw new NotFoundException();
+  const assignmentIds = [...f.homework.map((h) => h.assignmentId), ...f.submissions.map((s) => s.homework.assignmentId)];
+  let ok = f.createdById === u.id;
+  if (!ok && u.role === "ADMIN") ok = true;
+  if (!ok && u.role === "TEACHER") ok = (await db.teachingAssignment.count({ where: { id: { in: assignmentIds }, teacherId: u.id } })) > 0;
+  if (!ok && (u.role === "PARENT" || u.role === "STUDENT")) {
+    const kids = (await db.studentLink.findMany({ where: { userId: u.id, kind: u.role }, select: { studentId: true } })).map((l) => l.studentId);
+    // Answers: only the pupil's own. Task files: any pupil of the class or group.
+    if (f.submissions.some((s) => kids.includes(s.studentId))) ok = true;
+    else
+      for (const kid of kids) {
+        const ctx = await context(kid);
+        if (ctx && f.homework.some((h) => ctx.assignments.some((a) => a.id === h.assignmentId))) ok = true;
+      }
+  }
+  if (!ok) throw new NotFoundException();
+}
+
 @Controller("api/files")
 export class FilesController {
   /** Raw upload (the body is the file itself); returns the stored file's id for a task or answer. */
@@ -94,25 +125,20 @@ export class FilesController {
     return db.storedFile.create({ data: { name, mime, size: data.length, data: new Uint8Array(data), createdById: u.id }, select: fileMeta });
   }
 
-  @Get(":id") async download(@Req() req: Request, @Res() res: Response, @Param("id") id: string) {
-    const u = await current(req);
-    const f = await db.storedFile.findUnique({ where: { id }, include: { homework: { select: { assignmentId: true } }, submissions: { select: { studentId: true, homework: { select: { assignmentId: true } } } } } });
+  /**
+   * A two-minute link for the mobile app: the phone's browser downloads the file and cannot send
+   * the app's Bearer token. Access is checked here, before the link is signed.
+   */
+  @Post(":id/link") async link(@Req() req: Request, @Param("id") id: string) {
+    await checkFileAccess(await current(req), id);
+    const until = Date.now() + LINK_MS;
+    return { path: `files/${encodeURIComponent(id)}?until=${until}&sig=${signLink(id, until)}` };
+  }
+
+  @Get(":id") async download(@Req() req: Request, @Res() res: Response, @Param("id") id: string, @Query("until") until?: string, @Query("sig") sig?: string) {
+    if (!linkValid(id, until, sig)) await checkFileAccess(await current(req), id);
+    const f = await db.storedFile.findUnique({ where: { id } });
     if (!f) throw new NotFoundException();
-    const assignmentIds = [...f.homework.map((h) => h.assignmentId), ...f.submissions.map((s) => s.homework.assignmentId)];
-    let ok = f.createdById === u.id;
-    if (!ok && u.role === "ADMIN") ok = true;
-    if (!ok && u.role === "TEACHER") ok = (await db.teachingAssignment.count({ where: { id: { in: assignmentIds }, teacherId: u.id } })) > 0;
-    if (!ok && (u.role === "PARENT" || u.role === "STUDENT")) {
-      const kids = (await db.studentLink.findMany({ where: { userId: u.id, kind: u.role }, select: { studentId: true } })).map((l) => l.studentId);
-      // Answers: only the pupil's own. Task files: any pupil of the class or group.
-      if (f.submissions.some((s) => kids.includes(s.studentId))) ok = true;
-      else
-        for (const kid of kids) {
-          const ctx = await context(kid);
-          if (ctx && f.homework.some((h) => ctx.assignments.some((a) => a.id === h.assignmentId))) ok = true;
-        }
-    }
-    if (!ok) throw new NotFoundException();
     res.setHeader("Content-Type", f.mime);
     res.setHeader("X-Content-Type-Options", "nosniff");
     // Never rendered in the school's origin: even if opened directly, the browser runs nothing in it.

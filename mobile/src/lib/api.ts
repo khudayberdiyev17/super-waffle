@@ -95,6 +95,12 @@ export async function uploadFile(f: { uri: string; name: string; size?: number; 
   return data as FileMeta;
 }
 
+/** Address of a stored file that works for two minutes without the session token. */
+export async function fileLink(id: string) {
+  const { path } = await api<{ path: string }>(`files/${encodeURIComponent(id)}/link`, {});
+  return `${base}/api/${path}`;
+}
+
 /* ───── Response types ───── */
 export type User = { id: string; name: string; phone: string | null; role: string };
 export type Subject = { id: string; name: string; color: string };
