@@ -1,5 +1,5 @@
 /** NIS GAME page: draws the base and sends taps to the server, which decides everything. */
-import { TH, TW, drawBuilding, ground, iso, person, scaffold } from "./art.js";
+import { TH, TW, depth, drawBuilding, ground, iso, person, scaffold } from "./art.js";
 import { CAMP } from "./battle.js";
 import { createWar } from "./war.js";
 
@@ -101,18 +101,6 @@ async function send(path, body, done) {
     busy = false;
   }
 }
-/** Back-to-front order: a building is drawn after everything that stands behind it. */
-function depth(list) {
-  const behind = (a, b) => a.x + a.size <= b.x || a.y + a.size <= b.y;
-  const left = [...list].sort((a, b) => a.x + a.y - b.x - b.y), out = [];
-  while (left.length) {
-    let i = left.findIndex((b) => !left.some((a) => a !== b && behind(a, b) && !behind(b, a)));
-    if (i < 0) i = 0;
-    out.push(...left.splice(i, 1));
-  }
-  return out;
-}
-
 /* ───── numbers at the top ───── */
 function left(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);

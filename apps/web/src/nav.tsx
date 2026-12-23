@@ -88,7 +88,7 @@ const fullAdminNav: NavItem[] = [
   { label: "Dars jadvali", icon: <CalendarViewWeekOutlined />, to: p("dars-jadvali") },
   { label: "Ma’naviy-ma’rifiy", icon: <VolunteerActivismOutlined />, to: p("manaviy") },
   { label: "Yutuqlar", icon: <EmojiEventsOutlined />, to: p("yutuqlar") },
-  { label: "Coin", icon: <PaidOutlined />, description: "Coin tizimi va sovg‘alar do‘koni.", children: [{ label: "Gemifikatsiya", to: p("coin/gemifikatsiya") }] },
+  { label: "Coin", icon: <PaidOutlined />, description: "Coin tizimi va sovg‘alar do‘koni.", children: [{ label: "Gemifikatsiya", to: p("coin/gemifikatsiya") }, { label: "NIS GAME", to: p("coin/nis-game") }] },
   {
     label: "Xodimlar topshiriqlari",
     icon: <AssignmentOutlined />,
@@ -249,6 +249,7 @@ export const PAGE_PERM: Record<string, string> = {
   manaviy: "pastoral.view",
   yutuqlar: "achievements.view",
   "coin/gemifikatsiya": "coins.view",
+  "coin/nis-game": "coins.view",
   "imtihonlar/mavsumiy": "seasonal.view",
   "analitika/ozlashtirish": "analytics.view",
   "analitika/reyting": "analytics.view",

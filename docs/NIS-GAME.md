@@ -7,8 +7,8 @@ shields, leagues and monthly seasons (stage 3).
 - Page: `apps/web/public/game/` (`art.js` drawings, `game.js` camera and screens), served at `/game/` on every host.
 - Entry: the pupil's "NIS GAME" menu item in the app and the dashboard. The page has its own 3-hour token, valid
   only for the game routes. It opens in the phone's browser, so no new APK is needed.
-- Settings: Coin > Gemifikatsiya > NIS GAME. A pupil's game is closed from the first to the last lesson of the day
-  and from 22:00 to 07:00.
+- Settings: Coin > NIS GAME, which also lists every pupil's coins, progress and activity and shows their base. A pupil's game is closed from the first to the last lesson of the day
+  and outside the opening hours (07:00 to 22:00 by default).
 
 ## Attacks
 

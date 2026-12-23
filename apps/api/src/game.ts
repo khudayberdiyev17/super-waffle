@@ -9,7 +9,7 @@
  * Attacks: the page plays the battle and sends the list of drops; the server runs the same simulation
  * (public/game/battle.js) and only its own result counts.
  */
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpException, NotFoundException, Post, Req, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpException, NotFoundException, Param, Post, Req, UnauthorizedException } from "@nestjs/common";
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Request } from "express";
 import type { GameBase, GameBattle, GameBuilding, Prisma } from "@prisma/client";
@@ -19,7 +19,7 @@ import { db } from "./database";
 import { admin, fields, text } from "./academics";
 import { audit } from "./learning";
 import { context } from "./cabinet";
-import { balanceOf, int, lockCoins, syncCoins } from "./coins";
+import { balanceOf, flat, int, lockCoins, studentSelect, syncCoins } from "./coins";
 import { nowMinute, today } from "./school-date";
 
 type Tx = Prisma.TransactionClient;
@@ -33,17 +33,19 @@ const RULES = {
   monthlyCap: { def: 30, min: 0, max: 1000, label: "Oylik qaytariladigan coin" },
   dailyAttacks: { def: 5, min: 0, max: 50, label: "Kunlik hujumlar soni" },
   seasonPrize: { def: 30, min: 0, max: 1000, label: "Mavsum birinchi o‘rni uchun coin" },
+  /** Opening hours, in minutes after midnight. */
+  opensAt: { def: 7 * 60, min: 0, max: 1439, label: "Ochilish vaqti" },
+  closesAt: { def: 22 * 60, min: 1, max: 1439, label: "Yopilish vaqti" },
 } as const;
 type RuleKey = keyof typeof RULES;
 type Rules = Record<RuleKey, number> & { enabled: boolean; lessonLock: boolean };
 const KEYS = Object.keys(RULES) as RuleKey[];
 /** Share of a month's collected gold that may return as coins. */
 const SHARE = 0.05;
-const NIGHT = { from: 22 * 60, to: 7 * 60 };
 
 async function gameRules(tx: Tx | typeof db = db): Promise<Rules> {
   const s = await tx.setting.findUnique({ where: { key: "game" } });
-  return { dailyMinutes: RULES.dailyMinutes.def, goldPerCoin: RULES.goldPerCoin.def, monthlyCap: RULES.monthlyCap.def, dailyAttacks: RULES.dailyAttacks.def, seasonPrize: RULES.seasonPrize.def, enabled: true, lessonLock: true, ...((s?.value as object) ?? {}) };
+  return { ...(Object.fromEntries(KEYS.map((k) => [k, RULES[k].def])) as Record<RuleKey, number>), enabled: true, lessonLock: true, ...((s?.value as object) ?? {}) };
 }
 
 /* ───────────── buildings ───────────── */
@@ -124,7 +126,7 @@ const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${S
 async function lockOf(studentId: string, rules: Rules, playSeconds: number): Promise<Lock | null> {
   if (!rules.enabled) return { reason: "OFF", message: "Maktab o‘yinni vaqtincha yopgan." };
   const minute = nowMinute();
-  if (minute >= NIGHT.from || minute < NIGHT.to) return { reason: "NIGHT", message: `Hozir dam olish vaqti. O‘yin ${clock(NIGHT.to)} da ochiladi.` };
+  if (minute >= rules.closesAt || minute < rules.opensAt) return { reason: "NIGHT", message: `Hozir dam olish vaqti. O‘yin ${clock(rules.opensAt)} da ochiladi.` };
   if (rules.lessonLock) {
     const on = day(today());
     const inTerm = await db.term.count({ where: { startsOn: { lte: on }, endsOn: { gte: on } } });
@@ -623,11 +625,72 @@ export class GameRulesController {
     return { rules: await gameRules(), players, today: today_, battles };
   }
 
+  /** Every pupil with their coins and their game, the strongest first; "started: false" has never opened it. */
+  @Get("players") async players(@Req() req: Request) {
+    await admin(req);
+    const now = new Date(),
+      month = today().slice(0, 7),
+      on = day(today());
+    const [students, sums, bases, wins] = await Promise.all([
+      db.student.findMany({ where: { archivedAt: null }, select: studentSelect() }),
+      db.coinEntry.groupBy({ by: ["studentId"], where: { voidedAt: null }, _sum: { amount: true } }),
+      db.gameBase.findMany({ include: { buildings: true } }),
+      db.gameBattle.groupBy({ by: ["attackerId"], where: { finishedAt: { not: null }, stars: { gt: 0 }, onDate: { gte: day(`${month}-01`) } }, _count: true }),
+    ]);
+    const coins = new Map(sums.map((s) => [s.studentId, s._sum.amount ?? 0])),
+      won = new Map(wins.map((w) => [w.attackerId, w._count])),
+      games = new Map(bases.map((b) => [b.studentId, b]));
+    const items = students.map((s) => {
+      const b = games.get(s.id),
+        trophies = b?.month === month ? b.trophies : 0;
+      return {
+        ...flat(s),
+        coins: coins.get(s.id) ?? 0,
+        started: !!b,
+        nick: b?.nick ?? "",
+        gold: b?.gold ?? 0,
+        castle: b ? castleLevel(b.buildings, now) : 0,
+        power: b ? b.buildings.reduce((n, i) => n + Math.max(0, working(i, now)), 0) : 0,
+        trophies,
+        league: LEAGUES[leagueOf(trophies)].name,
+        wins: won.get(s.id) ?? 0,
+        seenAt: b?.seenAt ?? null,
+        minutesToday: b && b.playedOn.getTime() === on.getTime() ? Math.round(b.playSeconds / 60) : 0,
+      };
+    });
+    items.sort((a, b) => Number(b.started) - Number(a.started) || b.trophies - a.trophies || b.castle - a.castle || b.power - a.power || a.fullName.localeCompare(b.fullName));
+    return { items };
+  }
+
+  /** One pupil's base as it stands now. Only reads: looking must not count as playing. */
+  @Get("players/:id") async base(@Req() req: Request, @Param("id") id: string) {
+    await admin(req);
+    const now = new Date();
+    const s = await db.student.findUnique({ where: { id }, select: studentSelect() });
+    const b = await db.gameBase.findUnique({ where: { studentId: id }, include: { buildings: true } });
+    if (!s || !b) throw new NotFoundException("Bu o‘quvchi hali o‘ynamagan");
+    const name = { select: { student: { select: { fullName: true } } } };
+    const battles = await db.gameBattle.findMany({ where: { finishedAt: { not: null }, OR: [{ attackerId: id }, { defenderId: id }] }, orderBy: { finishedAt: "desc" }, take: 10, include: { attacker: name, defender: name } });
+    return {
+      student: flat(s),
+      nick: b.nick,
+      gold: b.gold,
+      capacity: capacity(b.buildings, now),
+      grid: GRID,
+      buildings: b.buildings.map((i) => ({ id: i.id, kind: i.kind, name: KINDS[i.kind].name, x: i.x, y: i.y, size: KINDS[i.kind].size, level: working(i, now), busy: !!i.readyAt && i.readyAt > now, gold: mined(i, now), hold: KINDS[i.kind].hold?.[working(i, now) - 1] ?? 0 })),
+      battles: battles.map((g) => {
+        const mine = g.attackerId === id;
+        return { id: g.id, mine, rival: (mine ? g.defender : g.attacker)?.student.fullName ?? "Mashq qal’asi", at: g.finishedAt, stars: g.stars, percent: g.percent, loot: g.loot, trophies: mine ? g.trophies : g.defenderTrophies };
+      }),
+    };
+  }
+
   @Post() async save(@Req() req: Request, @Body() raw: unknown) {
     const u = await admin(req);
     const b = fields(raw, [...KEYS, "enabled", "lessonLock"]);
     if (typeof b.enabled !== "boolean" || typeof b.lessonLock !== "boolean") throw new BadRequestException("Holatni tanlang");
     const value = { ...Object.fromEntries(KEYS.map((k) => [k, int(b[k], RULES[k].min, RULES[k].max, RULES[k].label)])), enabled: b.enabled, lessonLock: b.lessonLock };
+    if ((value as unknown as Rules).opensAt >= (value as unknown as Rules).closesAt) throw new BadRequestException("Yopilish vaqti ochilish vaqtidan keyin bo‘lsin");
     await db.$transaction(async (tx) => {
       await tx.setting.upsert({ where: { key: "game" }, create: { key: "game", value }, update: { value } });
       await audit(tx, u, "GAME_RULES_SAVED", "game", value);

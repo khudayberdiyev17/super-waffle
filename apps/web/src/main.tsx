@@ -30,7 +30,7 @@ import { TasksPage, CabinetTasksPage } from "./school/Tasks";
 import { CabinetReportCardPage, ConductPage, FinalGradesPage, GradeRulePage, ReportCardsPage } from "./school/Grades";
 import { NotificationsPage } from "./school/Notifications";
 import { IntegrationsPage } from "./school/Integrations";
-import { CabinetGamePage } from "./school/Game";
+import { CabinetGamePage, GameAdminPage } from "./school/Game";
 import { CabinetCoinsPage, GamificationPage, GiveCoinsPage } from "./school/Coins";
 import { AttendanceAnalyticsPage, ClassRatingPage, MarkAnalyticsPage, PerformancePage, TeacherWorkPage } from "./school/Analytics";
 
@@ -122,6 +122,7 @@ function StaffRoutes({ user }: { user: User }) {
           <Route path="boshqaruv/akkauntlar" element={gate("boshqaruv/akkauntlar", <AccountsPage user={user} />)} />
           <Route path="boshqaruv/rollar" element={gate("boshqaruv/rollar", <RolesPage />)} />
           <Route path="coin/gemifikatsiya" element={gate("coin/gemifikatsiya", <GamificationPage user={user} />)} />
+          <Route path="coin/nis-game" element={gate("coin/nis-game", <GameAdminPage user={user} />)} />
           {FinanceRoutes(gate)}
         </>
       ) : (

@@ -24,7 +24,6 @@ import { DataTable, FormDialog, SearchField, todayIso, useAction, useDebounced, 
 import { EmptyState, IconTile, PageHeader, Section, StatCard, StatusPill, uzDate, uzDateTime } from "../ui";
 import { tokens, type Tint } from "../theme";
 import { useCabinet } from "./Cabinet";
-import { GameRules } from "./Game";
 
 /* ───────────── shared ───────────── */
 const nf = new Intl.NumberFormat("ru-RU");
@@ -42,7 +41,7 @@ export function CoinIcon({ size = 20 }: { size?: number }) {
 }
 /** 5 is already the highest mark; 9 of 10 and 86 of 100 are not. */
 const fromMark = (n: number) => (n === 5 ? "5" : `${n}+`);
-const Coins = ({ value, sign, strike, size = 18 }: { value: number; sign?: boolean; strike?: boolean; size?: number }) => (
+export const Coins = ({ value, sign, strike, size = 18 }: { value: number; sign?: boolean; strike?: boolean; size?: number }) => (
   <Stack direction="row" component="span" alignItems="center" gap={0.6} sx={{ display: "inline-flex", fontWeight: 700, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", color: strike ? tokens.muted : sign ? (value < 0 ? tokens.danger : tokens.success) : "inherit", textDecoration: strike ? "line-through" : "none" }}>
     <CoinIcon size={size} />
     {sign && value > 0 ? "+" : value < 0 ? "−" : ""}
@@ -156,12 +155,10 @@ export function GamificationPage({ user }: { user: User }) {
         <Tab value="orders" label={data?.pending ? `Buyurtmalar (${data.pending})` : "Buyurtmalar"} />
         <Tab value="students" label="O‘quvchilar" />
         <Tab value="rules" label="Coin qoidalari" />
-        <Tab value="game" label="NIS GAME" />
       </Tabs>
       {tab === "rewards" && <Rewards manage={manage} />}
       {tab === "orders" && <Orders manage={manage} onChanged={() => void reload()} />}
       {tab === "students" && <Students manage={manage} onChanged={() => void reload()} />}
-      {tab === "game" && <GameRules manage={manage} />}
       {tab === "rules" && data && <RulesForm key={JSON.stringify(data.rules)} data={data} manage={manage} onSaved={() => void reload()} />}
     </Box>
   );

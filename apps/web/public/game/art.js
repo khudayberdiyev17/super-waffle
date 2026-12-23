@@ -1,5 +1,5 @@
 /**
- * All drawings: plain shapes in isometric view, no image files. The style is toy blocks of clay and
+ * All drawings, for the game page and for the administrator's view of a base (src/school/Game.tsx): plain shapes in isometric view, no image files. The style is toy blocks of clay and
  * wood. Nothing here copies a real monument, on purpose: children attack these bases.
  */
 export const TW = 64, TH = 32;
@@ -203,6 +203,17 @@ export function drawBuilding(g, kind, x, y, size, level, t, info) {
   if (kind !== "wall") shadow(g, x, y, size);
   if (level > 0) DRAW[kind](g, x, y, level, t, info);
   else box(g, x + 0.1, y + 0.1, size - 0.2, size - 0.2, 0, 5, ["#D9B98A", "#B79263", "#9A774B"]);
+}
+/** Back-to-front order: a building is drawn after everything that stands behind it. */
+export function depth(list) {
+  const behind = (a, b) => a.x + a.size <= b.x || a.y + a.size <= b.y;
+  const left = [...list].sort((a, b) => a.x + a.y - b.x - b.y), out = [];
+  while (left.length) {
+    let i = left.findIndex((b) => !left.some((a) => a !== b && behind(a, b) && !behind(b, a)));
+    if (i < 0) i = 0;
+    out.push(...left.splice(i, 1));
+  }
+  return out;
 }
 /** Wooden poles around something being built. */
 export function scaffold(g, x, y, size, t) {

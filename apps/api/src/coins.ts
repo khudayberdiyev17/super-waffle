@@ -567,8 +567,8 @@ export class CoinsController {
 }
 
 /** A pupil with their class today. */
-function studentSelect() {
+export function studentSelect() {
   const on = day(today());
   return { id: true, code: true, fullName: true, enrollments: { where: { ...membership(on), year: { startsOn: { lte: on }, endsOn: { gte: on } } }, select: { schoolClass: { select: { name: true } } }, take: 1 } } satisfies Prisma.StudentSelect;
 }
-const flat = (s: { id: string; code: string; fullName: string; enrollments: { schoolClass: { name: string } }[] }) => ({ id: s.id, code: s.code, fullName: s.fullName, className: s.enrollments[0]?.schoolClass.name ?? null });
+export const flat = (s: { id: string; code: string; fullName: string; enrollments: { schoolClass: { name: string } }[] }) => ({ id: s.id, code: s.code, fullName: s.fullName, className: s.enrollments[0]?.schoolClass.name ?? null });
