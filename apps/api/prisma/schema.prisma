@@ -140,6 +140,7 @@ model Subject {
 model Student {
   coins            CoinEntry[]
   rewardOrders     RewardOrder[]
+  gameBase         GameBase?
   contracts        StudentContract[]
   charges          StudentCharge[]
   payments         FinanceTransaction[]
@@ -869,7 +870,7 @@ model Notification {
 model CoinEntry {
   id         String    @id @default(uuid())
   studentId  String
-  /// MARK, STREAK, CONDUCT and PAYMENT are earned automatically; TEACHER is given by hand; SPEND is a reward order.
+  /// MARK, STREAK, CONDUCT and PAYMENT are earned automatically; TEACHER is given by hand; SPEND is a reward order or coins put into the game; GAME comes back from the game.
   source     String
   /// What the coins are for, e.g. "mark:<id>": the same event never pays twice.
   key        String    @unique
@@ -924,5 +925,76 @@ model RewardOrder {
   student     Student   @relation(fields: [studentId], references: [id], onDelete: Restrict)
 
   @@index([status, createdAt])
+  @@index([studentId])
+}
+
+/// A pupil's base in NIS GAME. Gold exists only inside the game; school coins stay in CoinEntry.
+model GameBase {
+  studentId     String         @id
+  gold          Int            @default(0)
+  /// Month (YYYY-MM) that "collected" belongs to; lastCollected is the month before it.
+  month         String
+  collected     Int            @default(0)
+  lastCollected Int            @default(0)
+  playedOn      DateTime       @db.Date
+  playSeconds   Int            @default(0)
+  seenAt        DateTime       @default(now())
+  createdAt     DateTime       @default(now())
+  /// Fortress name shown to other pupils instead of the pupil's own.
+  nick          String         @default("")
+  /// Trophies of "month" (a season is a month) and of the month before it.
+  trophies      Int            @default(0)
+  lastTrophies  Int            @default(0)
+  shieldUntil   DateTime?
+  student       Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  buildings     GameBuilding[]
+  attacks       GameBattle[]   @relation("attacker")
+  defences      GameBattle[]   @relation("defender")
+}
+
+/// Found (startedAt null), being fought (finishedAt null), or finished.
+model GameBattle {
+  id               String    @id @default(uuid())
+  attackerId       String
+  /// Null: a practice base.
+  defenderId       String?
+  /// What the attacker saw: name, castle level, buildings, gold.
+  rival            Json
+  army             Json?
+  campLevel        Int       @default(1)
+  onDate           DateTime  @db.Date
+  createdAt        DateTime  @default(now())
+  startedAt        DateTime?
+  finishedAt       DateTime?
+  stars            Int       @default(0)
+  percent          Int       @default(0)
+  loot             Int       @default(0)
+  /// Change of trophies for each side.
+  trophies         Int       @default(0)
+  defenderTrophies Int       @default(0)
+  /// The defender has seen the report.
+  seen             Boolean   @default(false)
+  attacker         GameBase  @relation("attacker", fields: [attackerId], references: [studentId], onDelete: Cascade)
+  defender         GameBase? @relation("defender", fields: [defenderId], references: [studentId], onDelete: Cascade)
+
+  @@index([attackerId, createdAt])
+  @@index([defenderId, createdAt])
+}
+
+/// While readyAt lies ahead, the building works at level - 1 (0: not built yet).
+model GameBuilding {
+  id        String    @id @default(uuid())
+  studentId String
+  kind      String
+  level     Int       @default(1)
+  x         Int
+  y         Int
+  /// Gold waiting in a mine at countedAt; production after that is computed.
+  stored    Int       @default(0)
+  countedAt DateTime  @default(now())
+  startedAt DateTime?
+  readyAt   DateTime?
+  base      GameBase  @relation(fields: [studentId], references: [studentId], onDelete: Cascade)
+
   @@index([studentId])
 }

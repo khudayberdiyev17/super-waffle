@@ -23,6 +23,7 @@ import EventAvailableOutlined from "@mui/icons-material/EventAvailableOutlined";
 import PeopleOutlineRounded from "@mui/icons-material/PeopleOutlineRounded";
 import AccountBalanceWalletOutlined from "@mui/icons-material/AccountBalanceWalletOutlined";
 import GradingOutlined from "@mui/icons-material/GradingOutlined";
+import SportsEsportsOutlined from "@mui/icons-material/SportsEsportsOutlined";
 import PaidOutlined from "@mui/icons-material/PaidOutlined";
 
 export type NavLeaf = { label: string; to: string; soon?: boolean; group?: string };
@@ -211,6 +212,8 @@ export const studentNav: NavItem[] = [
   { label: "Yutuqlar", icon: <EmojiEventsOutlined />, to: p("yutuqlar") },
   { label: "O‘qituvchilar", icon: <PeopleOutlineRounded />, to: p("oqituvchilar") },
 ];
+/** Only pupils play. */
+const pupilNav: NavItem[] = [...studentNav.slice(0, 3), { label: "NIS GAME", icon: <SportsEsportsOutlined />, to: p("oyin") }, ...studentNav.slice(3)];
 export const parentNav: NavItem[] = [...studentNav, { label: "To‘lovlar", icon: <AccountBalanceWalletOutlined />, to: p("tolovlar") }];
 
 /** Permission each administrator page needs (paths under /portal/). Pages not listed are hidden from role-limited staff. */
@@ -285,7 +288,7 @@ export function navFor(user: User) {
   const role = user.role;
   if (role === "ADMIN") return user.permissions ? limit(adminNav, user) : adminNav;
   if (role === "PARENT") return parentNav;
-  if (role === "STUDENT") return studentNav;
+  if (role === "STUDENT") return pupilNav;
   return role === "TEACHER" ? teacherNav : role === "FINANCE" ? financeNav : [];
 }
 

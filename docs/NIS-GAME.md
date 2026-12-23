@@ -1,6 +1,30 @@
 # NIS GAME: design notes
 
-Status: not built. The coin system (`apps/api/src/coins.ts`) is built and is the only link the game needs.
+Status: built. The base, mines, builders, walls, coin exchange and limits (stage 2), and attacks, matching,
+shields, leagues and monthly seasons (stage 3).
+
+- Rules and numbers: `apps/api/src/game.ts` (building table `KINDS`, limits, access token).
+- Page: `apps/web/public/game/` (`art.js` drawings, `game.js` camera and screens), served at `/game/` on every host.
+- Entry: the pupil's "NIS GAME" menu item in the app and the dashboard. The page has its own 3-hour token, valid
+  only for the game routes. It opens in the phone's browser, so no new APK is needed.
+- Settings: Coin > Gemifikatsiya > NIS GAME. A pupil's game is closed from the first to the last lesson of the day
+  and from 22:00 to 07:00.
+
+## Attacks
+
+- `apps/web/public/game/battle.js` is the battle. The page plays it and the server (`game-battle.ts`) runs the same
+  file again with the recorded drops; only the server's result counts. Keep it free of random numbers, clocks and
+  functions other than + - * / and sqrt, or a fair victory could be refused.
+- Steps: `rival` (found, free, valid for 5 minutes), `attack` (army paid, clock starts), `finish` (drops and end).
+  A battle not reported within 5 minutes is a defeat. Units that were not dropped are refunded.
+- Rivals: castle level within one, preferring the same level; not shielded, not playing now, seen within 21 days,
+  and not attacked by the same pupil in the last 24 hours. If there is none, a generated practice base.
+- Others see a fortress name ("Lochin 27"), never the pupil's name, so a quarrel in the game stays in the game.
+  There is no revenge button for the same reason.
+- Loot: at most 40% of what waits in the mines and 15% of the treasury, capped by castle level, times the percent
+  reached; half against a weaker castle. Loot is moved, not created, and does not count towards the monthly share.
+- Shields: 48 hours for a new base, 12 after a lost defence, 3 after a held one. Attacking a pupil ends one's own.
+- A season is a calendar month: trophies start from zero, and last month's place or league pays coins once.
 
 ## Look
 
@@ -21,8 +45,8 @@ Status: not built. The coin system (`apps/api/src/coins.ts`) is built and is the
 | Can be lost in an attack | never | part of what is unprotected |
 
 - School coin to game gold: any time, one way.
-- Game gold to school coin: once a month, 5% of what was collected in that month, with a fixed cap set by
-  the administrator. The cap matters more than the percentage: production grows with base level, and
+- Game gold to school coin: once a month, 5% of what was collected in the previous month, at the same exchange
+  rate and with a fixed cap set by the administrator. The cap matters more than the percentage: production grows with base level, and
   without a cap playing would pay better than studying.
 - The strongest upgrades need school coins, so good study makes a stronger base than long play.
 
@@ -38,7 +62,7 @@ Status: not built. The coin system (`apps/api/src/coins.ts`) is built and is the
 
 ## Technical outline
 
-- A canvas game served as a page, opened in the browser and in the app through a WebView.
+- A canvas game served as a page and opened in the browser. A WebView inside the app would need a new APK.
 - The server owns the state: production is computed from timestamps, battles are simulated on the server
   from the attacker's moves. The client only draws.
 - Transfers to and from the game are ordinary `CoinEntry` rows with their own `source` values.

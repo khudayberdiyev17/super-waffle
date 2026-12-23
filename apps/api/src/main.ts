@@ -35,6 +35,7 @@ import { current } from "./auth";
 import { allowed } from "./permissions";
 import { WeatherController } from "./weather";
 import { CoinsController, startCoins } from "./coins";
+import { GameBattleController, GameController, GameRulesController } from "./game";
 @Module({
   controllers: [
     SchoolController,
@@ -70,6 +71,8 @@ import { CoinsController, startCoins } from "./coins";
     AttendanceController,
     WeatherController,
     CoinsController,
+    GameController, GameBattleController,
+    GameRulesController,
   ],
 })
 class AppModule {}
@@ -144,6 +147,21 @@ async function main() {
   // File uploads arrive as the raw request body (task and answer attachments, 30 MB at most;
   // the content itself is screened in file-check.ts).
   app.use("/api/files", express.raw({ type: () => true, limit: "30mb" }));
+  const webRoot = process.env.WEB_DIST;
+  // NIS GAME: one static page used by the dashboard, the mobile web app and phones, so it is served on every host.
+  if (webRoot) {
+    app.use("/game", (_req: Request, res: Response, next: () => void) => {
+      res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      );
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      res.setHeader("Cache-Control", "no-cache");
+      next();
+    });
+    app.use("/game", express.static(join(webRoot, "game")));
+  }
   // The mobile app's web build (Expo export) on its own host, e.g. app.cybertron.uz: iPhone users open it in
   // the browser, and its /api calls stay on the same site. Every other host gets the web dashboard below.
   const mobileRoot = process.env.MOBILE_WEB_DIST;
@@ -174,7 +192,6 @@ async function main() {
       });
     });
   }
-  const webRoot = process.env.WEB_DIST;
   if (webRoot) {
     app.use(express.static(webRoot, { index: false }));
     app.use((req: Request, res: Response, next: () => void) => {

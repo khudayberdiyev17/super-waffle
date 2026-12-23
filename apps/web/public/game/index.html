@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E7C86">
+<title>NIS GAME</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="map" aria-label="O‘yin xaritasi"></canvas>
+<header id="top">
+  <a id="exit" class="round" href="/" aria-label="O‘yindan chiqish"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+  <div class="stat gold"><i class="ico-gold"></i><div><b id="gold">0</b><span id="cap"></span><div class="bar"><div id="goldbar"></div></div></div></div>
+  <button class="stat" id="coinbtn" aria-label="Coin almashish"><i class="ico-coin">N</i><b id="coins">0</b><em>+</em></button>
+  <button class="stat" id="cup" aria-label="Oylik turnir"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 5H3.5c0 4 1.5 5.5 4 5.500M17 5h3.500c0 4-1.5 5.5-4 5.5" fill="#F2A71B" stroke="#B45309" stroke-width="1.5"/><path d="M12 14v4M8 20h8" stroke="#B45309" stroke-width="2.6" stroke-linecap="round"/></svg><b id="trophies">0</b><i id="dot" hidden></i></button>
+  <div class="stat" id="shield" title="Qalqon" hidden><svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 3l7.5 2.500v6c0 5-3.5 8-7.5 9.500C8 19.5 4.5 16.5 4.5 11.500v-6z" fill="#3BA7C9"/></svg><b id="shieldtime"></b></div>
+  <div class="stat"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 9h11V5H8L4 9zm5 0v11h3V9" fill="#B45309"/></svg><b id="builders">0/0</b></div>
+  <div class="stat"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#0E7C86" stroke-width="2.4"/><path d="M12 7v5l3.5 2" fill="none" stroke="#0E7C86" stroke-width="2.4" stroke-linecap="round"/></svg><b id="time">0</b></div>
+</header>
+<div id="actions">
+  <button class="big" id="collect">Yig‘ish</button>
+  <button class="big war" id="war">Hujum</button>
+  <button class="big main" id="shop">Qurish</button>
+</div>
+<div id="place" hidden>
+  <button class="big" id="no">Bekor</button>
+  <span id="placehint">Joy tanlang</span>
+  <button class="big main" id="yes">Qo‘yish</button>
+</div>
+<div id="fighttop" hidden><div class="stat"><span id="bstars"></span><b id="bpercent"></b></div><div class="stat"><b id="btime"></b></div></div>
+<div id="scout" hidden>
+  <div class="panel"><b id="rname"></b><span id="rinfo"></span></div>
+  <div class="btns"><button class="big" id="back">Qaytish</button><button class="big" id="next">Boshqa</button><button class="big war" id="go">Hujum</button></div>
+</div>
+<div id="fight" hidden><div id="units"></div><button class="big" id="end">Tugatish</button></div>
+<section id="sheet" role="dialog" aria-modal="false" aria-labelledby="stitle" hidden>
+  <div class="head"><h2 id="stitle"></h2><button class="round" id="close" aria-label="Yopish"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button></div>
+  <div id="sbody"></div>
+</section>
+<div id="cover"><div class="card"><h1>NIS GAME</h1><p id="covertext">Yuklanmoqda…</p><button class="big main" id="retry" hidden>Qayta urinish</button><a class="big" id="coverexit" href="/" hidden>Chiqish</a></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="game.js"></script>
+</body>
+</html>

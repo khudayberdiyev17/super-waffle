@@ -24,6 +24,7 @@ import { DataTable, FormDialog, SearchField, todayIso, useAction, useDebounced, 
 import { EmptyState, IconTile, PageHeader, Section, StatCard, StatusPill, uzDate, uzDateTime } from "../ui";
 import { tokens, type Tint } from "../theme";
 import { useCabinet } from "./Cabinet";
+import { GameRules } from "./Game";
 
 /* ───────────── shared ───────────── */
 const nf = new Intl.NumberFormat("ru-RU");
@@ -55,7 +56,8 @@ const SOURCES: Record<string, { label: string; icon: ReactNode; tint: Tint }> = 
   CONDUCT: { label: "A’lo xulq", icon: <ThumbUpOutlined />, tint: "green" },
   PAYMENT: { label: "O‘z vaqtida to‘lov", icon: <WalletOutlined />, tint: "teal" },
   TEACHER: { label: "Rag‘bat", icon: <PersonOutlineRounded />, tint: "violet" },
-  SPEND: { label: "Sovg‘a", icon: <CardGiftcardOutlined />, tint: "slate" },
+  SPEND: { label: "Sarflandi", icon: <CardGiftcardOutlined />, tint: "slate" },
+  GAME: { label: "O‘yindan", icon: <EmojiEventsOutlined />, tint: "orange" },
 };
 const ORDER: Record<string, { label: string; tint: Tint }> = {
   PENDING: { label: "Kutilmoqda", tint: "orange" },
@@ -141,11 +143,11 @@ export function GamificationPage({ user }: { user: User }) {
   const { data, error, loading, reload } = useLoad<Overview>("coins/admin/overview");
   return (
     <Box>
-      <PageHeader title="Gemifikatsiya" description="O‘quvchilar o‘qish, davomat va xulq uchun coin yig‘adi, coinni esa shu yerdagi sovg‘alarga almashtiradi." />
+      <PageHeader title="Gemifikatsiya" />
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0,1fr))", lg: "repeat(4, minmax(0,1fr))" }, gap: 2, mb: 3 }}>
         <StatCard icon={<EmojiEventsOutlined />} label="Jami berilgan coin" tint="orange" loading={loading && !data} value={num(data?.earned ?? 0)} />
-        <StatCard icon={<ShoppingBagOutlined />} label="Sovg‘alarga sarflangan" tint="blue" loading={loading && !data} value={num(data?.spent ?? 0)} />
+        <StatCard icon={<ShoppingBagOutlined />} label="Sarflangan coin" tint="blue" loading={loading && !data} value={num(data?.spent ?? 0)} />
         <StatCard icon={<SavingsOutlined />} label="O‘quvchilar qo‘lida" tint="green" loading={loading && !data} value={num((data?.earned ?? 0) - (data?.spent ?? 0))} />
         <StatCard icon={<CardGiftcardOutlined />} label="Berilishi kerak bo‘lgan sovg‘a" tint={data?.pending ? "red" : "slate"} loading={loading && !data} value={data?.pending ?? 0} onClick={() => setTab("orders")} />
       </Box>
@@ -154,10 +156,12 @@ export function GamificationPage({ user }: { user: User }) {
         <Tab value="orders" label={data?.pending ? `Buyurtmalar (${data.pending})` : "Buyurtmalar"} />
         <Tab value="students" label="O‘quvchilar" />
         <Tab value="rules" label="Coin qoidalari" />
+        <Tab value="game" label="NIS GAME" />
       </Tabs>
       {tab === "rewards" && <Rewards manage={manage} />}
       {tab === "orders" && <Orders manage={manage} onChanged={() => void reload()} />}
       {tab === "students" && <Students manage={manage} onChanged={() => void reload()} />}
+      {tab === "game" && <GameRules manage={manage} />}
       {tab === "rules" && data && <RulesForm key={JSON.stringify(data.rules)} data={data} manage={manage} onSaved={() => void reload()} />}
     </Box>
   );
@@ -431,7 +435,7 @@ export function GiveCoinsPage() {
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   return (
     <Box>
-      <PageHeader title="Coin berish" description="Baho bilan o‘lchab bo‘lmaydigan yaxshi ish uchun o‘quvchini rag‘batlantiring. O‘quvchi sababini o‘z hisobida ko‘radi." />
+      <PageHeader title="Coin berish" />
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {loading && !data ? <Skeleton variant="rounded" height={260} /> : data && !group ? <Section><EmptyState title="Sizga sinf biriktirilmagan" /></Section> : data && group && (
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0,1.4fr) minmax(0,1fr)" }, gap: 3, alignItems: "start" }}>

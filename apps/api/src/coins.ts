@@ -30,7 +30,7 @@ const AUTO = ["MARK", "STREAK", "CONDUCT", "PAYMENT"];
 const PAGE = 25;
 
 /** Every write to the ledger holds this lock until commit, so a balance cannot be spent twice. */
-const lockCoins = (tx: Tx) => tx.$executeRaw`SELECT pg_advisory_xact_lock(72030011)`;
+export const lockCoins = (tx: Tx) => tx.$executeRaw`SELECT pg_advisory_xact_lock(72030011)`;
 
 /* ───────────── rules ───────────── */
 /** Coins per event (0 switches the event off) and the limits that keep coins worth something. */
@@ -232,7 +232,7 @@ async function streakNow(studentId: string, rules: Rules) {
   return n;
 }
 
-async function balanceOf(tx: Db, studentId: string) {
+export async function balanceOf(tx: Db, studentId: string) {
   const r = await tx.coinEntry.aggregate({ where: { studentId, voidedAt: null }, _sum: { amount: true } });
   return r._sum.amount ?? 0;
 }
@@ -244,7 +244,7 @@ export function startCoins() {
 }
 
 /* ───────────── HTTP ───────────── */
-function int(v: unknown, min: number, max: number, label: string) {
+export function int(v: unknown, min: number, max: number, label: string) {
   if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) throw new BadRequestException(`${label}: ${min}–${max} oralig‘ida butun son kiriting`);
   return v;
 }
@@ -557,7 +557,7 @@ export class CoinsController {
       await lockCoins(tx);
       const e = await tx.coinEntry.findUnique({ where: { id } });
       if (!e) throw new NotFoundException();
-      if (e.source === "SPEND") throw new BadRequestException("Sovg‘a xaridi buyurtmalar bo‘limida bekor qilinadi");
+      if (e.source === "SPEND") throw new BadRequestException("Sarflangan coin bu yerda bekor qilinmaydi. Sovg‘ani buyurtmalar bo‘limida bekor qiling.");
       if (e.voidedAt) throw new ConflictException("Allaqachon bekor qilingan");
       await tx.coinEntry.update({ where: { id }, data: { voidedAt: new Date(), voidedById: u.id, voidReason: reason } });
       await audit(tx, u, "COINS_VOIDED", id, { amount: e.amount, reason });

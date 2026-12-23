@@ -51,7 +51,8 @@ const SOURCES: Record<string, { label: string; icon: keyof typeof Ionicons.glyph
   CONDUCT: { label: "A'lo xulq", icon: "thumbs-up", tone: c.success },
   PAYMENT: { label: "O'z vaqtida to'lov", icon: "wallet", tone: "#0F766E" },
   TEACHER: { label: "Rag'bat", icon: "person", tone: "#6D28D9" },
-  SPEND: { label: "Sovg'a", icon: "gift", tone: c.muted },
+  SPEND: { label: "Sarflandi", icon: "gift", tone: c.muted },
+  GAME: { label: "O'yindan", icon: "game-controller", tone: "#EA580C" },
 };
 
 export function CoinRow({ e, title }: { e: CoinEntry; title?: string }) {

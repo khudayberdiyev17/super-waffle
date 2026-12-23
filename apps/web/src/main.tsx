@@ -30,6 +30,7 @@ import { TasksPage, CabinetTasksPage } from "./school/Tasks";
 import { CabinetReportCardPage, ConductPage, FinalGradesPage, GradeRulePage, ReportCardsPage } from "./school/Grades";
 import { NotificationsPage } from "./school/Notifications";
 import { IntegrationsPage } from "./school/Integrations";
+import { CabinetGamePage } from "./school/Game";
 import { CabinetCoinsPage, GamificationPage, GiveCoinsPage } from "./school/Coins";
 import { AttendanceAnalyticsPage, ClassRatingPage, MarkAnalyticsPage, PerformancePage, TeacherWorkPage } from "./school/Analytics";
 
@@ -149,6 +150,7 @@ function FamilyRoutes({ user }: { user: User }) {
         <Route index element={<CabinetHome />} />
         <Route path="kundalik" element={<DiaryPage />} />
         <Route path="coin" element={<CabinetCoinsPage />} />
+        {user.role === "STUDENT" && <Route path="oyin" element={<CabinetGamePage />} />}
         <Route path="baholar" element={<MarksPage />} />
         <Route path="topshiriqlar" element={<CabinetTasksPage />} />
         <Route path="tabel" element={<CabinetReportCardPage />} />

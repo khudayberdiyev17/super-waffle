@@ -101,6 +101,11 @@ export async function fileLink(id: string) {
   return `${base}/api/${path}`;
 }
 
+/** One-visit link to NIS GAME for the signed-in pupil. */
+export async function gameLink() {
+  return base + (await api<{ path: string }>("game/ticket", {})).path;
+}
+
 /** Picture of a gift in the coin shop. */
 export const imageUrl = (id: string) => `${base}/api/coins/image/${encodeURIComponent(id)}`;
 

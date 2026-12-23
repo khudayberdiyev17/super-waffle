@@ -15,7 +15,7 @@ const DrawerCtx = createContext<{ open: () => void }>({ open: () => undefined })
 export const useDrawer = () => useContext(DrawerCtx);
 
 /** Main sections, in the order of the side menu. */
-type Section = { href: string; label: string; icon: IconName; parentOnly?: boolean };
+type Section = { href: string; label: string; icon: IconName; only?: "PARENT" | "STUDENT" };
 /** Family home; typed routes list it only as "/family/index", but the URL is "/family". */
 export const FAMILY_HOME = "/family" as Href;
 export const SECTIONS: Section[] = [
@@ -34,12 +34,13 @@ export const SECTIONS: Section[] = [
 export const FAMILY_SECTIONS: Section[] = [
   { href: "/family", label: "Asosiy", icon: "home" },
   { href: "/family/coins", label: "Coinlar va sovg'alar", icon: "gift" },
+  { href: "/family/game", label: "NIS GAME", icon: "game-controller", only: "STUDENT" },
   { href: "/family/diary", label: "Kundalik", icon: "book" },
   { href: "/family/marks", label: "Baholar", icon: "star" },
   { href: "/family/attendance", label: "Davomat", icon: "calendar" },
   { href: "/family/timetable", label: "Dars jadvali", icon: "time" },
   { href: "/family/tasks", label: "Topshiriqlar", icon: "checkmark-done-circle" },
-  { href: "/family/payments", label: "To'lovlar", icon: "wallet", parentOnly: true },
+  { href: "/family/payments", label: "To'lovlar", icon: "wallet", only: "PARENT" },
   { href: "/family/profile", label: "Profil", icon: "person-circle" },
 ];
 
@@ -63,7 +64,7 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
       setVisible(false);
       after?.();
     });
-  const sections = isFamily(user?.role) ? FAMILY_SECTIONS.filter((s) => !s.parentOnly || user?.role === "PARENT") : SECTIONS;
+  const sections = isFamily(user?.role) ? FAMILY_SECTIONS.filter((s) => !s.only || user?.role === s.only) : SECTIONS;
   const go = (href: Section["href"]) => close(() => (path === href ? undefined : router.replace(href as Href)));
 
   return (
