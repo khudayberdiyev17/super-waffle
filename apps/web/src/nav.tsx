@@ -23,6 +23,7 @@ import EventAvailableOutlined from "@mui/icons-material/EventAvailableOutlined";
 import PeopleOutlineRounded from "@mui/icons-material/PeopleOutlineRounded";
 import AccountBalanceWalletOutlined from "@mui/icons-material/AccountBalanceWalletOutlined";
 import GradingOutlined from "@mui/icons-material/GradingOutlined";
+import PaidOutlined from "@mui/icons-material/PaidOutlined";
 
 export type NavLeaf = { label: string; to: string; soon?: boolean; group?: string };
 export type NavItem = {
@@ -86,6 +87,7 @@ const fullAdminNav: NavItem[] = [
   { label: "Dars jadvali", icon: <CalendarViewWeekOutlined />, to: p("dars-jadvali") },
   { label: "Ma’naviy-ma’rifiy", icon: <VolunteerActivismOutlined />, to: p("manaviy") },
   { label: "Yutuqlar", icon: <EmojiEventsOutlined />, to: p("yutuqlar") },
+  { label: "Coin", icon: <PaidOutlined />, description: "Coin tizimi va sovg‘alar do‘koni.", children: [{ label: "Gemifikatsiya", to: p("coin/gemifikatsiya") }] },
   {
     label: "Xodimlar topshiriqlari",
     icon: <AssignmentOutlined />,
@@ -187,6 +189,7 @@ export const teacherNav: NavItem[] = [
   { label: "Ish hisobotim", icon: <AccountBalanceWalletOutlined />, to: p("ish-hisobotim") },
   { label: "Ma’naviy-ma’rifiy", icon: <VolunteerActivismOutlined />, to: p("manaviy") },
   { label: "Yutuqlar", icon: <EmojiEventsOutlined />, to: p("yutuqlar") },
+  { label: "Coin berish", icon: <PaidOutlined />, to: p("coin") },
 ];
 
 /** Hisobchi: money pages plus the contracts list (which lives under O‘quv for admins). */
@@ -199,6 +202,7 @@ export const financeNav: NavItem[] = [
 export const studentNav: NavItem[] = [
   { label: "Bosh sahifa", icon: <DashboardOutlined />, to: "/portal" },
   { label: "Kundalik", icon: <MenuBookOutlined />, to: p("kundalik") },
+  { label: "Coinlar va sovg‘alar", icon: <PaidOutlined />, to: p("coin") },
   { label: "Baholar", icon: <StarOutlineRounded />, to: p("baholar") },
   { label: "Topshiriqlar", icon: <AssignmentOutlined />, to: p("topshiriqlar") },
   { label: "Tabel", icon: <DescriptionOutlined />, to: p("tabel") },
@@ -241,6 +245,7 @@ export const PAGE_PERM: Record<string, string> = {
   "dars-jadvali": "timetable.view",
   manaviy: "pastoral.view",
   yutuqlar: "achievements.view",
+  "coin/gemifikatsiya": "coins.view",
   "imtihonlar/mavsumiy": "seasonal.view",
   "analitika/ozlashtirish": "analytics.view",
   "analitika/reyting": "analytics.view",

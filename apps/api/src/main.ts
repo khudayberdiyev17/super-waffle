@@ -34,6 +34,7 @@ import { IntegrationsController } from "./integrations";
 import { current } from "./auth";
 import { allowed } from "./permissions";
 import { WeatherController } from "./weather";
+import { CoinsController, startCoins } from "./coins";
 @Module({
   controllers: [
     SchoolController,
@@ -68,6 +69,7 @@ import { WeatherController } from "./weather";
     TimetableController,
     AttendanceController,
     WeatherController,
+    CoinsController,
   ],
 })
 class AppModule {}
@@ -184,6 +186,7 @@ async function main() {
   await db.$connect();
   await app.listen(Number(process.env.PORT) || 3001, process.env.HOST || "127.0.0.1");
   startNotifier();
+  startCoins();
 }
 main().catch(() => {
   console.error("API startup failed. Check database configuration.");

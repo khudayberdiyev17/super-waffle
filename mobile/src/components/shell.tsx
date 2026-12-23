@@ -26,12 +26,14 @@ export const SECTIONS: Section[] = [
   { href: "/debt", label: "Mavzusi yozilmagan", icon: "alert-circle" },
   { href: "/stats", label: "Davomat statistikasi", icon: "bar-chart" },
   { href: "/tasks", label: "Topshiriqlar", icon: "checkmark-done-circle" },
+  { href: "/coins", label: "Coin berish", icon: "star" },
   { href: "/profile", label: "Profil", icon: "person-circle" },
 ];
 
 /** Parent and student cabinet sections; payments are a parent's matter only. */
 export const FAMILY_SECTIONS: Section[] = [
   { href: "/family", label: "Asosiy", icon: "home" },
+  { href: "/family/coins", label: "Coinlar va sovg'alar", icon: "gift" },
   { href: "/family/diary", label: "Kundalik", icon: "book" },
   { href: "/family/marks", label: "Baholar", icon: "star" },
   { href: "/family/attendance", label: "Davomat", icon: "calendar" },
@@ -114,7 +116,7 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
 /* ───── Coloured top bar ───── */
 export type BarAction = { icon: IconName; label: string; onPress: () => void; disabled?: boolean; badge?: number };
 
-export function AppBar({ title, subtitle, back, actions = [] }: { title: string; subtitle?: string; back?: boolean; actions?: BarAction[] }) {
+export function AppBar({ title, subtitle, back, actions = [], right }: { title: string; subtitle?: string; back?: boolean; actions?: BarAction[]; right?: ReactNode }) {
   const insets = useSafeAreaInsets();
   const drawer = useDrawer();
   const { user } = useAuth();
@@ -140,7 +142,8 @@ export function AppBar({ title, subtitle, back, actions = [] }: { title: string;
             </Text>
           ) : null}
         </View>
-        <View style={{ flexDirection: "row", minWidth: 44, justifyContent: "flex-end" }}>
+        <View style={{ flexDirection: "row", minWidth: 44, justifyContent: "flex-end", alignItems: "center" }}>
+          {right}
           {actions.map((a) => (
             <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={a.label} accessibilityState={{ disabled: !!a.disabled }} disabled={a.disabled} onPress={a.onPress} hitSlop={6} style={[st.barBtn, a.disabled && { opacity: 0.4 }]}>
               <Ionicons name={a.icon} size={24} color="#fff" />

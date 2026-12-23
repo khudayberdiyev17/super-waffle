@@ -16,6 +16,7 @@ enum Role {
 }
 
 model User {
+  coinsGiven          CoinEntry[]
   financeCreated      FinanceTransaction[] @relation("TxCreator")
   financePayouts      FinanceTransaction[] @relation("TxEmployee")
   salaryRule          SalaryRule?
@@ -137,6 +138,8 @@ model Subject {
 }
 
 model Student {
+  coins            CoinEntry[]
+  rewardOrders     RewardOrder[]
   contracts        StudentContract[]
   charges          StudentCharge[]
   payments         FinanceTransaction[]
@@ -781,6 +784,7 @@ model StoredFile {
   createdAt   DateTime             @default(now())
   homework    Homework[]
   submissions HomeworkSubmission[]
+  rewards     Reward[]
 }
 
 /// Optional behaviour mark a teacher gives a pupil in one lesson (5 a’lo, 4 yaxshi, 3 qoniqarli, 2 qoniqarsiz).
@@ -859,4 +863,66 @@ model Notification {
   @@index([status, channel, sendAfter])
   @@index([studentId])
   @@index([createdAt])
+}
+
+/// One movement of a pupil's coins. The balance is the sum of the rows that are not voided.
+model CoinEntry {
+  id         String    @id @default(uuid())
+  studentId  String
+  /// MARK, STREAK, CONDUCT and PAYMENT are earned automatically; TEACHER is given by hand; SPEND is a reward order.
+  source     String
+  /// What the coins are for, e.g. "mark:<id>": the same event never pays twice.
+  key        String    @unique
+  amount     Int
+  reason     String
+  onDate     DateTime  @db.Date
+  /// First day of an attendance streak.
+  fromDate   DateTime? @db.Date
+  /// Mark (or streak length) that earned the coins; if the journal falls below it, the row is voided.
+  basis      Int?
+  givenById  String?
+  createdAt  DateTime  @default(now())
+  voidedAt   DateTime?
+  /// Set when a person voided the row; the automatic check then never restores it.
+  voidedById String?
+  voidReason String    @default("")
+  student    Student   @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  givenBy    User?     @relation(fields: [givenById], references: [id], onDelete: SetNull)
+
+  @@index([studentId, onDate])
+  @@index([givenById, createdAt])
+}
+
+/// A gift pupils can order with coins. No stock value means unlimited.
+model Reward {
+  id          String        @id @default(uuid())
+  name        String
+  description String        @default("")
+  price       Int
+  stock       Int?
+  active      Boolean       @default(true)
+  imageId     String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  image       StoredFile?   @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  orders      RewardOrder[]
+}
+
+/// PENDING until the school hands the gift over (GIVEN) or the order is cancelled and the coins return (CANCELLED).
+model RewardOrder {
+  id          String    @id @default(uuid())
+  rewardId    String
+  studentId   String
+  name        String
+  price       Int
+  status      String    @default("PENDING")
+  note        String    @default("")
+  createdAt   DateTime  @default(now())
+  handledAt   DateTime?
+  handledById String?
+  reward      Reward    @relation(fields: [rewardId], references: [id], onDelete: Restrict)
+  student     Student   @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+  @@index([studentId])
 }

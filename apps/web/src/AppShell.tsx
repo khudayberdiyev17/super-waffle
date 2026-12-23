@@ -29,6 +29,7 @@ import { findNav, navFor, type NavItem } from "./nav";
 import { theme, tokens } from "./theme";
 import { NameAvatar, uzDate } from "./ui";
 import { Toaster } from "./kit";
+import { CoinChip } from "./school/Coins";
 
 const SIDEBAR = 264;
 const roleLabel: Record<string, string> = {
@@ -451,6 +452,7 @@ export function AppShell({ user, onLogout }: { user: User; onLogout: () => void 
             ))}
           </Stack>
           <Box sx={{ flex: 1 }} />
+          {user.role === "STUDENT" && <CoinChip />}
           <WeatherChip />
           <Tooltip title="Bugungi sana (Toshkent)">
             <Stack

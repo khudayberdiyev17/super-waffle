@@ -30,6 +30,7 @@ import { TasksPage, CabinetTasksPage } from "./school/Tasks";
 import { CabinetReportCardPage, ConductPage, FinalGradesPage, GradeRulePage, ReportCardsPage } from "./school/Grades";
 import { NotificationsPage } from "./school/Notifications";
 import { IntegrationsPage } from "./school/Integrations";
+import { CabinetCoinsPage, GamificationPage, GiveCoinsPage } from "./school/Coins";
 import { AttendanceAnalyticsPage, ClassRatingPage, MarkAnalyticsPage, PerformancePage, TeacherWorkPage } from "./school/Analytics";
 
 function Splash() {
@@ -119,10 +120,12 @@ function StaffRoutes({ user }: { user: User }) {
           <Route path="analitika/oqituvchi" element={gate("analitika/oqituvchi", <TeacherWorkPage />)} />
           <Route path="boshqaruv/akkauntlar" element={gate("boshqaruv/akkauntlar", <AccountsPage user={user} />)} />
           <Route path="boshqaruv/rollar" element={gate("boshqaruv/rollar", <RolesPage />)} />
+          <Route path="coin/gemifikatsiya" element={gate("coin/gemifikatsiya", <GamificationPage user={user} />)} />
           {FinanceRoutes(gate)}
         </>
       ) : (
         <>
+          <Route path="coin" element={<GiveCoinsPage />} />
           <Route path="darslarim" element={<MyLessonsPage />} />
           <Route path="mening-sinfim" element={<HomeroomPage />} />
           <Route path="ish-hisobotim" element={<WorkReportPage />} />
@@ -145,6 +148,7 @@ function FamilyRoutes({ user }: { user: User }) {
       <Route element={<CabinetLayout user={user} />}>
         <Route index element={<CabinetHome />} />
         <Route path="kundalik" element={<DiaryPage />} />
+        <Route path="coin" element={<CabinetCoinsPage />} />
         <Route path="baholar" element={<MarksPage />} />
         <Route path="topshiriqlar" element={<CabinetTasksPage />} />
         <Route path="tabel" element={<CabinetReportCardPage />} />

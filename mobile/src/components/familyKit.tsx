@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { CabinetChild, DiaryLesson } from "../lib/api";
 import { useFamily } from "../lib/family";
 import { time } from "../lib/format";
 import { ATT, c, markColor } from "../lib/theme";
+import { CoinChip } from "./coin";
 import { AppBar, Avatar, Sheet, type BarAction } from "./shell";
 import { Empty, ErrorView, Loading } from "./ui";
 
@@ -32,10 +33,14 @@ export function FamilyScreen({
 }) {
   const fam = useFamily();
   const [switching, setSwitching] = useState(false);
+  // Each screen opened asks for the balance again, so new coins show without a restart.
+  const { reloadCoins } = fam;
+  useEffect(() => reloadCoins(), [reloadCoins]);
   const many = fam.parent && fam.children.length > 1;
   const bar = (
     <AppBar
       title={title}
+      right={fam.coins == null ? undefined : <CoinChip balance={fam.coins} />}
       subtitle={fam.child ? (fam.parent ? fam.child.fullName : fam.child.schoolClass ? `${fam.child.schoolClass.name}-sinf` : undefined) : undefined}
       actions={[...actions, ...(many ? [{ icon: "people" as const, label: "Farzandni tanlash", onPress: () => setSwitching(true) }] : [])]}
     />

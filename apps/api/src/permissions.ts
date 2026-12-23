@@ -62,6 +62,7 @@ export const CATALOG: ResourceGroup[] = [
       { key: "analytics", label: "Analitika", hint: "O‘zlashtirish, reyting, davomat tahlili", actions: [VIEW] },
       { key: "pastoral", label: "Ma’naviy-ma’rifiy", actions: both },
       { key: "achievements", label: "Yutuqlar", actions: both },
+      { key: "coins", label: "Coin va sovg‘alar", hint: "Sovg‘alar do‘koni, buyurtmalar va coin qoidalari", actions: both },
     ],
   },
   {
@@ -153,7 +154,9 @@ const RULES: Rule[] = [
   [P, /^academic-operations\/exam-import$/, ["seasonal.manage"]],
   [P, /^learning\/terms$/, ["settings.manage"]],
   ...crud("tasks", "journal"),
-  ...crud("files", "journal"),
+  [G, /^files(\/|$)/, ["journal.view"]],
+  [P, /^files$/, ["journal.manage", "coins.manage"]],
+  [P, /^files(\/|$)/, ["journal.manage"]],
   [G, /^grades\/report-card(\/|$)/, ["journal.view", "students.view"]],
   ...crud("grades", "journal"),
   ...crud("notify", "settings"),
@@ -167,6 +170,7 @@ const RULES: Rule[] = [
   [G, /^analytics\//, ["analytics.view"]],
   ...crud("pastoral", "pastoral"),
   ...crud("achievements", "achievements"),
+  ...crud("coins", "coins"),
 ];
 
 /** Requirements for an API call by a role-limited administrator, or null when no rule covers it. */

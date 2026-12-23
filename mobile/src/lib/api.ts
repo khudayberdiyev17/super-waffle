@@ -101,7 +101,24 @@ export async function fileLink(id: string) {
   return `${base}/api/${path}`;
 }
 
+/** Picture of a gift in the coin shop. */
+export const imageUrl = (id: string) => `${base}/api/coins/image/${encodeURIComponent(id)}`;
+
 /* ───── Response types ───── */
+export type CoinEntry = { id: string; source: string; amount: number; reason: string; onDate: string; voidedAt: string | null; voidReason: string; givenBy?: string | null };
+export type CoinWallet = {
+  balance: number;
+  earned: number;
+  spent: number;
+  streak: { days: number; goal: number; coins: number };
+  rules: { mark: number; topMark: number; conduct: number; payment: number; streak: number; streakDays: number };
+  items: CoinEntry[];
+  total: number;
+  pageSize: number;
+};
+export type Reward = { id: string; name: string; description: string; price: number; stock: number | null; imageId: string | null };
+export type CoinShop = { balance: number; canBuy: boolean; rewards: Reward[]; orders: { id: string; name: string; price: number; status: string; note: string; createdAt: string }[] };
+export type TeacherCoins = { groups: { id: string; name: string; students: { id: string; fullName: string }[] }[]; limit: number; used: number; maxOnce: number; recent: (CoinEntry & { student: string })[] };
 export type User = { id: string; name: string; phone: string | null; role: string };
 export type Subject = { id: string; name: string; color: string };
 export type TodayItem = {
