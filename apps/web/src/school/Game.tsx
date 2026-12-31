@@ -1,12 +1,13 @@
 /** NIS GAME in the dashboard: the pupil's door to the game page, and the administrator's settings. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, InputAdornment, Paper, Skeleton, Stack, Switch, Tab, Tabs, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, InputAdornment, Paper, Skeleton, Stack, Switch, Tab, Tabs, TextField, Typography } from "@mui/material";
 import AddRounded from "@mui/icons-material/AddRounded";
 import BedtimeOutlined from "@mui/icons-material/BedtimeOutlined";
 import EmojiEventsOutlined from "@mui/icons-material/EmojiEventsOutlined";
 import GroupsOutlined from "@mui/icons-material/GroupsOutlined";
 import PersonOffOutlined from "@mui/icons-material/PersonOffOutlined";
 import RemoveRounded from "@mui/icons-material/RemoveRounded";
+import RotateRightRounded from "@mui/icons-material/RotateRightRounded";
 import SportsEsportsOutlined from "@mui/icons-material/SportsEsportsOutlined";
 import { can, post, type User } from "../api";
 import { DataTable, SearchField, SelectField, hhmm, useAction, useLoad } from "../kit";
@@ -120,16 +121,22 @@ function Players() {
 
 type Building = { id: string; kind: string; name: string; x: number; y: number; size: number; level: number; busy: boolean; gold: number; hold: number };
 type Base = { student: { fullName: string; className: string | null }; nick: string; gold: number; capacity: number; grid: number; buildings: Building[]; battles: { id: string; mine: boolean; rival: string; at: string; stars: number; percent: number; loot: number; trophies: number }[] };
-type Art = {
-  TW: number;
-  TH: number;
-  depth(list: Building[]): Building[];
-  drawBuilding(g: CanvasRenderingContext2D, kind: string, x: number, y: number, size: number, level: number, t: number, info: Building): void;
-  scaffold(g: CanvasRenderingContext2D, x: number, y: number, size: number, t: number): void;
-  ground(n: number): { cv: HTMLCanvasElement; x: number; y: number; w: number; h: number };
+type Point = [number, number];
+type World = {
+  view: { yaw: number };
+  setBase(list: Building[]): void;
+  fit(): void;
+  resize(): void;
+  pan(from: Point, to: Point): void;
+  zoom(by: number, x: number, y: number): void;
+  render(seconds: number): void;
+  dispose(): void;
 };
-/** The game page's own drawings, loaded only when a base is opened. */
-const ART = "/game/art.js";
+type Scene = { createWorld(canvas: HTMLCanvasElement, grid: number, options: { calm: boolean }): Promise<World> };
+type Folk = { createFolk(world: World, options: { calm: boolean }): { set(list: Building[], count: number): void; step(seconds: number): void } };
+/** The game page's own 3D scene, loaded only when a base is opened. */
+const SCENE = "/game/scene.js";
+const FOLK = "/game/folk.js";
 
 function BaseDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const { data, error } = useLoad<Base>(`coins/admin/game/players/${id}`);
@@ -170,47 +177,81 @@ function BaseDialog({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
+/** The base in 3D, drawn by the game's own scene. */
 function BaseMap({ base }: { base: Base }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const [zoom, setZoom] = useState(1);
-  const [failed, setFailed] = useState(false);
+  const world = useRef<World | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   useEffect(() => {
-    let live = true;
-    (import(/* @vite-ignore */ ART) as Promise<Art>)
-      .then((art) => {
-        const cv = ref.current,
-          g = cv?.getContext("2d");
-        if (!live || !cv || !g) return;
-        const land = art.ground(base.grid),
-          k = 1.6,
-          w = (base.grid + 3) * art.TW,
-          h = (base.grid + 3) * art.TH + 90;
-        cv.width = w * k;
-        cv.height = h * k;
-        g.scale(k, k);
-        g.fillStyle = "#79BCC9";
-        g.fillRect(0, 0, w, h);
-        g.translate(w / 2, 1.5 * art.TH + 70);
-        g.drawImage(land.cv, land.x, land.y, land.w, land.h);
-        for (const b of art.depth(base.buildings)) {
-          art.drawBuilding(g, b.kind, b.x, b.y, b.size, b.level, 0, b);
-          if (b.busy) art.scaffold(g, b.x, b.y, b.size, 0);
-        }
-      })
-      .catch(() => live && setFailed(true));
-    return () => { live = false; };
+    let live = true,
+      frame = 0;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const watch = new ResizeObserver(() => world.current?.resize());
+    void (async () => {
+      const [scene, folk] = await Promise.all([import(/* @vite-ignore */ SCENE) as Promise<Scene>, import(/* @vite-ignore */ FOLK) as Promise<Folk>]);
+      if (!live || !ref.current) return;
+      const w = await scene.createWorld(ref.current, base.grid, { calm });
+      if (!live) return w.dispose();
+      world.current = w;
+      w.setBase(base.buildings);
+      w.fit();
+      const people = folk.createFolk(w, { calm });
+      people.set(base.buildings, base.buildings.filter((b) => b.kind === "hut" && b.level > 0).length);
+      watch.observe(ref.current);
+      setState("ready");
+      let last = performance.now();
+      const draw = (t: number) => {
+        frame = requestAnimationFrame(draw);
+        const dt = Math.min(0.1, (t - last) / 1000);
+        last = t;
+        people.step(dt);
+        w.render(dt);
+      };
+      frame = requestAnimationFrame(draw);
+    })().catch(() => live && setState("failed"));
+    return () => {
+      live = false;
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+      world.current?.dispose();
+      world.current = null;
+    };
   }, [base]);
-  if (failed) return <Alert severity="warning">Bazani chizib bo‘lmadi. Sahifani yangilang.</Alert>;
+  const drag = useRef<Point | null>(null);
+  const middle = (): Point => {
+    const r = ref.current!.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  };
+  if (state === "failed") return <Alert severity="warning">Bazani chizib bo‘lmadi. Sahifani yangilang.</Alert>;
   return (
-    <Box sx={{ position: "relative" }}>
-      <Box tabIndex={0} aria-label="Baza xaritasi" sx={{ overflow: "auto", maxHeight: 460, borderRadius: 2, bgcolor: "#79BCC9" }}>
-        <canvas ref={ref} role="img" aria-label={`${base.student.fullName} qurgan baza`} style={{ width: `${zoom * 100}%`, display: "block" }} />
-      </Box>
-      <Stack gap={1} sx={{ position: "absolute", top: 10, right: 18 }}>
-        {[{ d: 0.5, label: "Kattalashtirish", icon: <AddRounded /> }, { d: -0.5, label: "Kichiklashtirish", icon: <RemoveRounded /> }].map((b) => (
-          <IconButton key={b.label} aria-label={b.label} disabled={zoom + b.d < 1 || zoom + b.d > 3} onClick={() => setZoom(zoom + b.d)} sx={{ width: 44, height: 44, bgcolor: "background.paper", boxShadow: 1, "&:hover": { bgcolor: "background.paper" }, "&.Mui-disabled": { bgcolor: "background.paper", opacity: 0.6 } }}>{b.icon}</IconButton>
-        ))}
-      </Stack>
+    <Box sx={{ position: "relative", height: { xs: 340, sm: 460 }, borderRadius: 2, overflow: "hidden", bgcolor: "#8FD3EE" }}>
+      <canvas
+        ref={ref}
+        role="img"
+        aria-label={`${base.student.fullName} qurgan baza`}
+        style={{ width: "100%", height: "100%", display: "block", touchAction: "none", cursor: "grab" }}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = [e.clientX, e.clientY]; }}
+        onPointerMove={(e) => {
+          if (!drag.current) return;
+          const to: Point = [e.clientX, e.clientY];
+          world.current?.pan(drag.current, to);
+          drag.current = to;
+        }}
+        onPointerUp={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
+      />
+      {state === "loading" && <Box sx={{ position: "absolute", inset: 0, display: "grid", placeItems: "center" }}><CircularProgress aria-label="Baza yuklanmoqda" /></Box>}
+      {state === "ready" && (
+        <Stack gap={1} sx={{ position: "absolute", top: 10, right: 10 }}>
+          {[
+            { label: "Kattalashtirish", icon: <AddRounded />, act: () => world.current?.zoom(1.3, ...middle()) },
+            { label: "Kichiklashtirish", icon: <RemoveRounded />, act: () => world.current?.zoom(1 / 1.3, ...middle()) },
+            { label: "Aylantirish", icon: <RotateRightRounded />, act: () => { if (world.current) world.current.view.yaw += Math.PI / 4; } },
+          ].map((b) => (
+            <IconButton key={b.label} aria-label={b.label} onClick={b.act} sx={{ width: 44, height: 44, bgcolor: "background.paper", boxShadow: 1, "&:hover": { bgcolor: "background.paper" } }}>{b.icon}</IconButton>
+          ))}
+        </Stack>
+      )}
     </Box>
   );
 }

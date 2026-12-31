@@ -1,0 +1,2 @@
+3D models and animations: KayKit Adventurers 1.0 and Medieval Hexagon Pack 1.0 by Kay Lousberg
+(www.kaylousberg.com), Creative Commons Zero (CC0). Packed by scripts/pack-game-models.py.

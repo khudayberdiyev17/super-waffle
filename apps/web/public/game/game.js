@@ -1,10 +1,12 @@
-/** NIS GAME page: draws the base and sends taps to the server, which decides everything. */
-import { TH, TW, depth, drawBuilding, ground, iso, person, scaffold } from "./art.js";
+/** NIS GAME page: shows the base and sends taps to the server, which decides everything. */
 import { CAMP } from "./battle.js";
+import { createFolk } from "./folk.js";
+import { createWorld } from "./scene.js";
 import { createWar } from "./war.js";
 
 const $ = (id) => document.getElementById(id);
-const cv = $("map"), g = cv.getContext("2d");
+// The world is drawn on #map; bars and labels lie over it on #over.
+const cv = $("map"), over = $("over"), g = over.getContext("2d");
 const nf = (n) => String(Math.floor(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -14,7 +16,7 @@ if (location.hash.length > 1) {
   history.replaceState(null, "", location.pathname);
 }
 const token = sessionStorage.getItem("game");
-let S = null, skew = 0, order = [], selected = null, placing = null, busy = false, land = null;
+let S = null, skew = 0, selected = null, placing = null, busy = false, world = null, folk = null;
 const now = () => Date.now() + skew;
 
 async function call(path, body) {
@@ -46,7 +48,7 @@ function failed(e) {
   else if (!S) cover(e.message, { retry: true });
   else toast(e.message);
 }
-let toastTimer;
+let toastTimer, opening = null;
 function toast(text) {
   $("toast").textContent = text;
   $("toast").classList.add("on");
@@ -56,27 +58,45 @@ function toast(text) {
 function apply(d) {
   S = d;
   skew = d.now - Date.now();
-  land ??= ground(d.grid);
   for (const b of S.buildings) {
     b.size = S.kinds[b.kind].size;
     b.hold = S.kinds[b.kind].hold?.[b.level - 1] ?? 0;
     b.rate = S.kinds[b.kind].rate?.[b.level - 1] ?? 0;
     b.base = b.gold;
   }
-  order = depth(S.buildings);
+  showBase();
   // A battle that began in time may be finished.
   if (d.lock && !war.active()) cover(d.lock.message);
-  else $("cover").hidden = true;
+  else if (world) $("cover").hidden = true;
   hud();
   if (selected) {
     selected = S.buildings.find((b) => b.id === selected.id) ?? null;
     if (selected && !placing && !$("sheet").hidden) info(selected);
   }
 }
+function showBase() {
+  if (!world || !S || war.active()) return;
+  world.setBase(S.buildings);
+  folk.set(S.buildings, S.builders.total);
+}
 let greeted = false;
 async function refresh() {
   if (!token) return cover("O‘yinni ilovadagi “NIS GAME” bo‘limidan oching.");
   try {
+    if (!world) {
+      try {
+        await (opening ??= createWorld(cv, 18, { calm }).then((w) => {
+          world = w;
+          folk = createFolk(w, { calm });
+          resize();
+          lookAt();
+        }));
+      } catch (e) {
+        opening = null;
+        console.error(e);
+        return cover("O‘yin rasmlari yuklanmadi. Internetni tekshiring yoki brauzerni yangilang.", { retry: true });
+      }
+    }
     apply(await call("state"));
     if (!greeted) {
       greeted = true;
@@ -163,13 +183,8 @@ function shop() {
   const items = Object.entries(S.kinds).filter(([id]) => id !== "castle").map(([id, k]) => {
     const have = S.buildings.filter((b) => b.kind === id).length, max = k.count[S.castle - 1];
     const coins = id === "hut" ? S.hutCoins[have] ?? 0 : 0, full = have >= max;
-    const pic = el("canvas", { width: 144, height: 128 }), p = pic.getContext("2d");
-    const f = k.size === 1 ? 1.5 : 1.15;
-    p.scale(f, f);
-    p.translate(72 / f, (k.size === 1 ? 60 : 52) / f + (k.size === 1 ? 4 : 8));
-    drawBuilding(p, id, 0, 0, k.size, 1, 0);
     const more = k.count.findIndex((n) => n > have) + 1;
-    return el("button", { className: "item", disabled: full || S.gold < k.gold[0] || S.coins < coins, onclick: () => startPlace(id) }, pic, el("div", {}, el("b", { textContent: k.name }), el("small", { textContent: full ? (more ? `Qal’a ${more}-darajada yana ochiladi` : "Hammasi qurilgan") : k.about }), el("small", { textContent: `${have} / ${max}` })), full ? null : coins ? coinTag(coins) : goldTag(k.gold[0]));
+    return el("button", { className: "item", disabled: full || S.gold < k.gold[0] || S.coins < coins, onclick: () => startPlace(id) }, world.photo(id), el("div", {}, el("b", { textContent: k.name }), el("small", { textContent: full ? (more ? `Qal’a ${more}-darajada yana ochiladi` : "Hammasi qurilgan") : k.about }), el("small", { textContent: `${have} / ${max}` })), full ? null : coins ? coinTag(coins) : goldTag(k.gold[0]));
   });
   sheet("Nima quramiz?", ...items);
 }
@@ -215,7 +230,7 @@ function nearest(kind, cx, cy) {
 }
 function startPlace(kind, b, near) {
   closeSheet();
-  const mid = near ?? toTile(innerWidth / 2, innerHeight / 2);
+  const mid = near ?? world.toTile(innerWidth / 2, innerHeight / 2);
   const at = b ? [b.x, b.y] : nearest(kind, ...mid);
   if (!at) return toast("Bo‘sh joy qolmadi");
   placing = { kind, id: b?.id, x: at[0], y: at[1], size: S.kinds[kind].size, level: b ? b.level : 1 };
@@ -256,50 +271,32 @@ $("collect").onclick = () => {
 $("retry").onclick = () => void refresh();
 
 /* ───── camera and touch ───── */
-const cam = { x: 0, y: 0, z: 1 };
 let dpr = 1;
 function resize() {
   dpr = Math.min(2, devicePixelRatio || 1);
-  cv.width = innerWidth * dpr;
-  cv.height = innerHeight * dpr;
+  over.width = innerWidth * dpr;
+  over.height = innerHeight * dpr;
+  world?.resize();
 }
 addEventListener("resize", resize);
 resize();
-cam.z = Math.max(0.55, Math.min(1, innerWidth / 760));
-cam.y = 9 * TH;
-const toWorld = (sx, sy) => [(sx - innerWidth / 2) / cam.z + cam.x, (sy - innerHeight / 2) / cam.z + cam.y];
-function toTile(sx, sy) {
-  const [wx, wy] = toWorld(sx, sy), a = wx / (TW / 2), b = wy / (TH / 2);
-  return [(a + b) / 2, (b - a) / 2];
-}
-function zoom(k, sx, sy) {
-  const [wx, wy] = toWorld(sx, sy);
-  cam.z = Math.max(0.4, Math.min(2.2, cam.z * k));
-  const [nx, ny] = toWorld(sx, sy);
-  cam.x += wx - nx;
-  cam.y += wy - ny;
-  clamp();
-}
-function clamp() {
-  const n = S?.grid ?? 18;
-  cam.x = Math.max(-n * 28, Math.min(n * 28, cam.x));
-  cam.y = Math.max(0, Math.min(n * TH, cam.y));
-}
 const touches = new Map();
-let moved = 0, dragGhost = false, dropping = false, pinch = 0;
+let moved = 0, dragGhost = false, dropping = false, turning = false, pinch = null;
 cv.addEventListener("pointerdown", (e) => {
+  if (!world) return;
   cv.setPointerCapture(e.pointerId);
   touches.set(e.pointerId, [e.clientX, e.clientY]);
   if (touches.size === 1) {
     moved = 0;
-    dropping = war.press(e.clientX, e.clientY);
-    const [tx, ty] = toTile(e.clientX, e.clientY);
-    dragGhost = !!placing && tx >= placing.x - 0.5 && ty >= placing.y - 0.5 && tx < placing.x + placing.size + 0.5 && ty < placing.y + placing.size + 0.5;
+    turning = e.button === 2;
+    dropping = !turning && war.press(e.clientX, e.clientY);
+    const [tx, ty] = world.toTile(e.clientX, e.clientY);
+    dragGhost = !!placing && !turning && tx >= placing.x - 0.5 && ty >= placing.y - 0.5 && tx < placing.x + placing.size + 0.5 && ty < placing.y + placing.size + 0.5;
   } else {
-    dragGhost = dropping = false;
+    dragGhost = dropping = turning = false;
     war.release();
     moved = 99;
-    pinch = 0;
+    pinch = null;
   }
 });
 cv.addEventListener("pointermove", (e) => {
@@ -308,34 +305,43 @@ cv.addEventListener("pointermove", (e) => {
   const dx = e.clientX - p[0], dy = e.clientY - p[1];
   touches.set(e.pointerId, [e.clientX, e.clientY]);
   if (touches.size === 2) {
-    const [a, b] = [...touches.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-    if (pinch) zoom(d / pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-    pinch = d;
+    // Two fingers: move, spread and twist.
+    const [a, b] = [...touches.values()], n = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), turn: Math.atan2(b[1] - a[1], b[0] - a[0]), at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
+    if (pinch) {
+      world.pan(pinch.at, n.at);
+      world.zoom(n.d / pinch.d, ...n.at);
+      world.view.yaw += Math.atan2(Math.sin(n.turn - pinch.turn), Math.cos(n.turn - pinch.turn));
+    }
+    pinch = n;
     return;
   }
   moved += Math.abs(dx) + Math.abs(dy);
+  if (turning) {
+    world.view.yaw -= dx * 0.006;
+    world.view.pitch += dy * 0.004;
+    return;
+  }
   if (dropping) return war.drag(e.clientX, e.clientY);
   if (dragGhost) return putGhost(e.clientX, e.clientY);
   if (moved < 6) return;
-  cam.x -= dx / cam.z;
-  cam.y -= dy / cam.z;
-  clamp();
+  world.pan(p, [e.clientX, e.clientY]);
 });
 function putGhost(sx, sy) {
-  const [tx, ty] = toTile(sx, sy), h = placing.size / 2, lim = S.grid - placing.size;
+  const [tx, ty] = world.toTile(sx, sy), h = placing.size / 2, lim = S.grid - placing.size;
+  if (Number.isNaN(tx)) return;
   placing.x = Math.max(0, Math.min(lim, Math.round(tx - h)));
   placing.y = Math.max(0, Math.min(lim, Math.round(ty - h)));
   hint();
 }
 const release = (e) => {
   war.release();
-  const was = dropping;
-  dropping = false;
+  const was = dropping || turning;
+  dropping = turning = false;
   if (!touches.delete(e.pointerId) || was || e.type === "pointercancel" || moved >= 6 || !S || S.lock) return;
   if (war.fighting()) return war.tap(e.clientX, e.clientY);
   if (war.active()) return;
   if (placing) return putGhost(e.clientX, e.clientY);
-  const hit = pick(e.clientX, e.clientY);
+  const hit = world.pick(e.clientX, e.clientY, S.buildings);
   if (!hit) return closeSheet();
   if (hit.rate && hit.gold >= Math.max(1, hit.hold * 0.1) && selected !== hit) {
     // A tap on a mine with gold collects it; the panel still opens.
@@ -346,38 +352,10 @@ const release = (e) => {
 };
 cv.addEventListener("pointerup", release);
 cv.addEventListener("pointercancel", release);
-cv.addEventListener("wheel", (e) => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.12 : 0.89, e.clientX, e.clientY); }, { passive: false });
+cv.addEventListener("contextmenu", (e) => e.preventDefault());
+cv.addEventListener("wheel", (e) => { e.preventDefault(); world?.zoom(e.deltaY < 0 ? 1.12 : 0.89, e.clientX, e.clientY); }, { passive: false });
 addEventListener("keydown", (e) => { if (e.key === "Escape" && !war.active()) placing ? stopPlace() : closeSheet(); });
-/** The front building under the finger; tall ones can be tapped on their upper part too. */
-function pick(sx, sy) {
-  const [tx, ty] = toTile(sx, sy);
-  const under = S.buildings.find((b) => tx >= b.x && ty >= b.y && tx < b.x + b.size && ty < b.y + b.size);
-  if (under) return under;
-  const [wx, wy] = toWorld(sx, sy);
-  return [...order].reverse().find((b) => {
-    const [cx, cy] = iso(b.x + b.size / 2, b.y + b.size / 2), up = { castle: 85, tower: 80, hut: 46, vault: 36, mine: 30, camp: 34, wall: 14 }[b.kind];
-    return Math.abs(wx - cx) < b.size * 20 && wy < cy && wy > cy - up;
-  });
-}
-
 /* ───── drawing ───── */
-const walkers = ["#2F7FB8", "#C8452D"].map((c, i) => ({ c, x: 6 + i * 6, y: 12, to: [6 + i * 6, 12], wait: 0 }));
-function walk(w, dt) {
-  const dx = w.to[0] - w.x, dy = w.to[1] - w.y, d = Math.hypot(dx, dy);
-  if (d < 0.05) {
-    if ((w.wait -= dt) > 0) return false;
-    const x = Math.floor(Math.random() * S.grid), y = Math.floor(Math.random() * S.grid);
-    // Along a straight line without buildings, so nobody walks through a wall.
-    const clear = Array.from({ length: 21 }, (_, i) => i / 20).every((k) => free("wall", Math.floor(w.x + (x + 0.5 - w.x) * k), Math.floor(w.y + (y + 0.5 - w.y) * k)));
-    if (clear) w.to = [x + 0.5, y + 0.5];
-    w.wait = 1200;
-    return false;
-  }
-  const s = Math.min(d, dt * 0.0011);
-  w.x += (dx / d) * s;
-  w.y += (dy / d) * s;
-  return true;
-}
 function bar(x, y, w, part, text) {
   g.fillStyle = "#3B2A1Acc";
   g.beginPath();
@@ -391,16 +369,16 @@ function bar(x, y, w, part, text) {
 }
 function meter(g, x, y, w, part, colour) {
   g.fillStyle = "#3B2A1Acc";
-  g.fillRect(x - w / 2 - 1, y - 1, w + 2, 5);
+  g.beginPath();
+  g.roundRect(x - w / 2 - 2, y - 2, w + 4, 9, 4.5);
+  g.fill();
   g.fillStyle = colour;
-  g.fillRect(x - w / 2, y, w * Math.max(0, part), 3);
+  g.beginPath();
+  g.roundRect(x - w / 2, y, Math.max(4, w * part), 5, 2.5);
+  g.fill();
 }
-function lookAt() {
-  cam.z = Math.max(war.active() ? 0.5 : 0.55, Math.min(1, innerWidth / (war.active() ? 1100 : 760)));
-  cam.x = 0;
-  cam.y = 9 * TH;
-}
-const war = createWar({ $, el, row, sheet, goldTag, coinTag, nf, toast, call, send, apply, refresh, depth, toTile, closeSheet, meter, label, lookAt, state: () => S, build: (kind) => startPlace(kind) });
+const lookAt = () => world?.fit(war.active());
+const war = createWar({ $, el, row, sheet, goldTag, coinTag, nf, toast, call, send, apply, refresh, closeSheet, meter, label, lookAt, world: () => world, clearFolk: () => folk.clear(), rebuild: showBase, state: () => S, build: (kind) => startPlace(kind) });
 function label(text, x, y) {
   g.font = "800 13px 'Segoe UI', Roboto, sans-serif";
   g.textAlign = "center";
@@ -414,69 +392,40 @@ function label(text, x, y) {
 let last = 0, asked = 0;
 function frame(t) {
   requestAnimationFrame(frame);
-  if (!S || !land || t - last < 32) return;
-  const gone = t - last, dt = Math.min(100, gone);
+  if (!S || !world || t - last < 14) return;
+  const gone = t - last, dt = Math.min(100, gone) / 1000, time = calm ? 0 : t, at = now();
   last = t;
-  const time = calm ? 0 : t, at = now();
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.fillStyle = "#79BCC9";
-  g.fillRect(0, 0, innerWidth, innerHeight);
-  g.setTransform(cam.z * dpr, 0, 0, cam.z * dpr, (innerWidth / 2 - cam.x * cam.z) * dpr, (innerHeight / 2 - cam.y * cam.z) * dpr);
-  g.drawImage(land.cv, land.x, land.y, land.w, land.h);
+  g.clearRect(0, 0, innerWidth, innerHeight);
   if (war.active()) return war.frame(g, dt, time, Math.min(1000, gone));
 
-  if (placing) {
-    g.strokeStyle = "#FFFFFF66";
-    g.lineWidth = 1;
-    for (let i = 0; i <= S.grid; i++) {
-      g.beginPath();
-      g.moveTo(...iso(i, 0)); g.lineTo(...iso(i, S.grid));
-      g.moveTo(...iso(0, i)); g.lineTo(...iso(S.grid, i));
-      g.stroke();
-    }
-  }
-  const mark = selected ?? placing;
-  if (mark) {
-    const ok = !placing || free(placing.kind, placing.x, placing.y, placing.id), s = mark.size;
-    g.fillStyle = placing ? (ok ? "#2FBF71AA" : "#E5484DAA") : "#FFFFFF88";
-    g.beginPath();
-    g.moveTo(...iso(mark.x, mark.y)); g.lineTo(...iso(mark.x + s, mark.y)); g.lineTo(...iso(mark.x + s, mark.y + s)); g.lineTo(...iso(mark.x, mark.y + s));
-    g.fill();
-  }
-  const people = calm ? [] : walkers.map((w) => ({ w, going: walk(w, dt) }));
-  const shown = placing?.id ? order.filter((b) => b.id !== placing.id) : order;
+  world.place(placing, !!placing && free(placing.kind, placing.x, placing.y, placing.id), S.buildings);
+  if (!placing) world.show(selected);
+  folk.step(dt);
+  world.render(dt);
   let due = false;
-  for (const b of shown) {
-    for (const p of people) if (!p.drawn && p.w.x + p.w.y < b.x + b.y + b.size) { p.drawn = true; person(g, p.w.x, p.w.y, p.going ? time : 0, p.w.c); }
-    if (b.rate && !b.busy) b.gold = Math.max(b.base, Math.min(b.hold, b.base + (b.rate * (at - S.now)) / 3600000));
-    drawBuilding(g, b.kind, b.x, b.y, b.size, b.level, time, b);
-    if (b.busy) scaffold(g, b.x, b.y, b.size, time);
+  for (const b of S.buildings) {
     if (b.busy && b.readyAt <= at) due = true;
-  }
-  for (const p of people) if (!p.drawn) person(g, p.w.x, p.w.y, p.going ? time : 0, p.w.c);
-  if (placing) {
-    g.globalAlpha = 0.8;
-    drawBuilding(g, placing.kind, placing.x, placing.y, placing.size, Math.max(1, placing.level), time);
-    g.globalAlpha = 1;
-  }
-  for (const b of shown) {
-    const [cx, cy] = iso(b.x + b.size / 2, b.y + b.size / 2);
-    if (b.busy) bar(cx, cy - 62 - b.size * 8, 58, Math.min(1, (at - b.startedAt) / (b.readyAt - b.startedAt)), left(b.readyAt - at));
-    else if (b.rate && b.gold >= Math.max(1, b.hold * 0.1)) {
-      const y = cy - 58 + Math.sin(time / 380 + b.x) * 3;
-      g.fillStyle = b.gold >= b.hold ? "#FFE1DC" : "#FFF8EC";
-      g.beginPath();
-      g.arc(cx, y, 16, 0, 7);
-      g.moveTo(cx - 6, y + 13); g.lineTo(cx, y + 23); g.lineTo(cx + 6, y + 13);
-      g.fill();
-      g.fillStyle = "#F2A71B";
-      g.beginPath();
-      g.moveTo(cx - 6, y - 5); g.lineTo(cx + 6, y - 5); g.lineTo(cx + 10, y + 6); g.lineTo(cx - 10, y + 6);
-      g.fill();
-    }
+    if (b.rate && !b.busy) b.gold = Math.max(b.base, Math.min(b.hold, b.base + (b.rate * (at - S.now)) / 3600000));
+    if (b.id === placing?.id || b.kind === "wall") continue;
+    const [x, y] = world.toScreen(b.x + b.size / 2, b.y + b.size / 2, world.HIGH[b.kind]);
+    if (b.busy) bar(x, y - 8, 58, Math.min(1, (at - b.startedAt) / (b.readyAt - b.startedAt)), left(b.readyAt - at));
+    else if (b.rate && b.gold >= Math.max(1, b.hold * 0.1)) bubble(x, y - 24 + Math.sin(time / 380 + b.x) * 3, b.gold >= b.hold);
   }
   // Something was finished: ask the server once, not on every frame.
   if (due && t - asked > 2000) { asked = t; void refresh(); }
+}
+/** Gold is waiting in this mine; full: it has stopped. */
+function bubble(x, y, full) {
+  g.fillStyle = full ? "#FFE1DC" : "#FFF8EC";
+  g.beginPath();
+  g.arc(x, y, 16, 0, 7);
+  g.moveTo(x - 6, y + 13); g.lineTo(x, y + 23); g.lineTo(x + 6, y + 13);
+  g.fill();
+  g.fillStyle = "#F2A71B";
+  g.beginPath();
+  g.moveTo(x - 6, y - 5); g.lineTo(x + 6, y - 5); g.lineTo(x + 10, y + 6); g.lineTo(x - 10, y + 6);
+  g.fill();
 }
 requestAnimationFrame(frame);
 

@@ -1,7 +1,8 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{margin:0;height:100%;overflow:hidden;background:#8CC7A1;font:16px/1.4 "Segoe UI",Roboto,system-ui,sans-serif;color:#3B2A1A;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#8FD3EE;font:16px/1.4 "Segoe UI",Roboto,system-ui,sans-serif;color:#3B2A1A;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
 #map{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#over{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 button,a.big{font:inherit;color:inherit;cursor:pointer;text-decoration:none}
 button:focus-visible,a:focus-visible{outline:3px solid #0E7C86;outline-offset:2px}
 #top{position:fixed;top:env(safe-area-inset-top);left:0;right:0;display:flex;flex-wrap:wrap;gap:8px;padding:10px;pointer-events:none}
@@ -36,7 +37,7 @@ h2{font-size:21px}
 .cost{display:inline-flex;gap:5px;align-items:center;white-space:nowrap}
 .item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:#F6EAD3;border-radius:14px;padding:8px 12px;margin-top:8px;min-height:76px}
 .item:disabled{opacity:.6;cursor:default}
-.item canvas{width:72px;height:64px;flex:none}
+.item canvas{width:76px;height:70px;flex:none}
 .item div{flex:1;min-width:0}
 .item small{display:block;color:#6B5334;font-size:13px}
 .num{display:flex;gap:10px;align-items:center;margin:10px 0}
@@ -70,9 +71,9 @@ h2{font-size:21px}
 .card2{width:68px;border:3px solid #FFF8EC;border-radius:16px;background:#FFF8EC;padding:4px;display:grid;justify-items:center;box-shadow:0 3px 0 #D9C3A0}
 .card2.on{border-color:#C2410C;background:#FFE7D6}
 .card2:disabled{opacity:.5;cursor:default}
-.card2 canvas{width:46px;height:41px}
+.card2 canvas{width:50px;height:46px}
 .unit{display:flex;align-items:center;gap:10px;background:#F6EAD3;border-radius:14px;padding:8px 10px;margin-top:8px}
-.unit canvas{width:48px;height:48px;flex:none}
+.unit canvas{width:58px;height:53px;flex:none}
 .unit>div:nth-child(2){flex:1;min-width:0}
 .unit small,.fightrow small{display:block;color:#6B5334;font-size:13px}
 .count{display:flex;align-items:center;gap:8px}

@@ -4,7 +4,9 @@ Status: built. The base, mines, builders, walls, coin exchange and limits (stage
 shields, leagues and monthly seasons (stage 3).
 
 - Rules and numbers: `apps/api/src/game.ts` (building table `KINDS`, limits, access token).
-- Page: `apps/web/public/game/` (`art.js` drawings, `game.js` camera and screens), served at `/game/` on every host.
+- Page: `apps/web/public/game/`, served at `/game/` on every host. `scene.js` is the 3D world (models, camera, people,
+  battle effects) and knows no rules; `folk.js` walks the builders; `game.js` and `war.js` are the screens. The
+  dashboard's base viewer (`apps/web/src/school/Game.tsx`) uses `scene.js` and `folk.js` too.
 - Entry: the pupil's "NIS GAME" menu item in the app and the dashboard. The page has its own 3-hour token, valid
   only for the game routes. It opens in the phone's browser, so no new APK is needed.
 - Settings: Coin > NIS GAME, which also lists every pupil's coins, progress and activity and shows their base. A pupil's game is closed from the first to the last lesson of the day
@@ -30,8 +32,7 @@ shields, leagues and monthly seasons (stage 3).
 
 - An original game with its own name, characters, buildings and map. It borrows the genre (build a base,
   attack other bases), not the art, names or screens of Clash of Clans.
-- Simple, flat, toy-like fortresses made of clay and wood blocks. Uzbek feeling comes from colour and
-  ornament (turquoise, sand, ikat patterns), never from a recognisable monument. Children must not be
+- Bright toy-like 3D fortresses. An own base has blue roofs, a rival's has red ones. Never a recognisable monument. Children must not be
   asked to destroy Registan, Ichan-Qala or anything that looks like them.
 - An attack does not ruin a building. Defences are "tired" and recover, so the picture is a contest and
   not destruction.
@@ -62,7 +63,14 @@ shields, leagues and monthly seasons (stage 3).
 
 ## Technical outline
 
-- A canvas game served as a page and opened in the browser. A WebView inside the app would need a new APK.
+- Models: KayKit "Adventurers" and "Medieval Hexagon" by Kay Lousberg, CC0 (`models/LICENSE.txt`). They were packed by
+  `scripts/pack-game-models.py`; to add a building part, name it in `TOWN` there, run it on the unpacked packs and
+  use it in `LOOK` in `scene.js`. The ram is our own, built in code in `scene.js`.
+- `three.js` is a bundle of three 0.188.0 (MIT) with only the classes `scene.js` uses. The page's security policy
+  allows no inline scripts and no `blob:` images, which is why textures are separate PNG files.
+- A device that cannot keep up loses the shadows and some sharpness by itself (`edunis.game.lite` in localStorage).
+  WebGL 2 is required.
+- A WebGL game served as a page and opened in the browser. A WebView inside the app would need a new APK.
 - The server owns the state: production is computed from timestamps, battles are simulated on the server
   from the attacker's moves. The client only draws.
 - Transfers to and from the game are ordinary `CoinEntry` rows with their own `source` values.

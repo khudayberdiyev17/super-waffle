@@ -1,6 +1,5 @@
 /** Attack screens: choosing an army, looking at a rival, the battle itself, its result, and the season table. */
-import { UNITS, CAMP, TICKS, LIMIT, SIZE, EDGE, drop, inEdge, score, start, step, unitGold } from "./battle.js";
-import { drawBuilding, iso, soldier } from "./art.js";
+import { UNITS, CAMP, TICKS, LIMIT, drop, inEdge, score, start, step, unitGold } from "./battle.js";
 
 const PENDING = "game.finish";
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -9,7 +8,7 @@ const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localSt
 /** h: helpers of game.js. */
 export function createWar(h) {
   const { $, el, row, sheet, goldTag, coinTag, nf } = h;
-  let rival = null, B = null, drops = [], kind = null, order = [], clock = 0, effects = [], hold = null, sending = false;
+  let rival = null, B = null, drops = [], kind = null, clock = 0, hold = null, sending = false;
   let army = read("game.army") ?? {};
 
   /* ───── army ───── */
@@ -30,17 +29,13 @@ export function createWar(h) {
     const max = CAMP[camp - 1];
     const list = Object.keys(UNITS).map((k) => {
       const u = UNITS[k], open = known(k, camp);
-      const pic = el("canvas", { width: 96, height: 96 }), p = pic.getContext("2d");
-      p.scale(2.6, 2.6);
-      p.translate(18, k === "ram" ? 28 : 32);
-      soldier(p, 0, 0, 0, k);
       const add = (d) => {
         const free = max - space();
         army[k] = Math.max(0, army[k] + (d > 0 ? Math.min(d, Math.floor(free / u.space)) : d));
         write("game.army", army);
         openArmy();
       };
-      return el("div", { className: "unit" }, pic, el("div", {}, el("b", { textContent: u.name }), el("small", { textContent: open ? u.about : `Qo‘shin maydoni ${u.unlock}-darajada ochiladi` }), open && el("small", {}, goldTag(unitGold(k, camp)), u.space > 1 ? `, ${u.space} joy oladi` : "")), open && el("div", { className: "count" }, el("button", { className: "round", textContent: "−", ariaLabel: `${u.name}: kamaytirish`, disabled: !army[k], onclick: () => add(-1) }), el("b", { textContent: army[k] }), el("button", { className: "round", textContent: "+", ariaLabel: `${u.name}: ko‘paytirish`, disabled: max - space() < u.space, onclick: () => add(1) })));
+      return el("div", { className: "unit" }, h.world().photo(k), el("div", {}, el("b", { textContent: u.name }), el("small", { textContent: open ? u.about : `Qo‘shin maydoni ${u.unlock}-darajada ochiladi` }), open && el("small", {}, goldTag(unitGold(k, camp)), u.space > 1 ? `, ${u.space} joy oladi` : "")), open && el("div", { className: "count" }, el("button", { className: "round", textContent: "−", ariaLabel: `${u.name}: kamaytirish`, disabled: !army[k], onclick: () => add(-1) }), el("b", { textContent: army[k] }), el("button", { className: "round", textContent: "+", ariaLabel: `${u.name}: ko‘paytirish`, disabled: max - space() < u.space, onclick: () => add(1) })));
     });
     const poor = S.gold < cost(camp), none = S.attacksLeft < 1;
     sheet("Qo‘shin", el("p", { textContent: `Joy: ${space()} / ${max}. Bugun yana ${S.attacksLeft} ta hujum qoldi.` }), ...list, el("div", { className: "btns gap" }, el("button", { className: "big main", disabled: poor || none || !space(), onclick: () => void find() }, none ? "Bugungi hujumlar tugadi" : poor ? "Oltin yetmaydi" : "Raqib topish", !none && goldTag(cost(camp)))));
@@ -52,9 +47,10 @@ export function createWar(h) {
     if (!d) return;
     h.closeSheet();
     rival = d.rival;
-    order = h.depth(rival.buildings);
     B = null;
-    effects = [];
+    h.clearFolk();
+    h.world().place(null);
+    h.world().setBase(rival.buildings, { rival: true, fresh: true });
     h.lookAt();
     const S = h.state();
     $("rname").textContent = rival.nick;
@@ -69,6 +65,8 @@ export function createWar(h) {
   }
   function leave() {
     rival = B = null;
+    h.world().endBattle();
+    h.rebuild();
     clearInterval(hold);
     show(null);
     h.lookAt();
@@ -80,7 +78,7 @@ export function createWar(h) {
     const d = await h.send("attack", { id: rival.id, army });
     if (!d) return;
     B = start(rival.buildings, d.battle.army, d.battle.camp);
-    order = h.depth(B.bs);
+    h.world().startBattle(B);
     drops = [];
     clock = 0;
     kind = Object.keys(B.left).find((k) => B.left[k] > 0);
@@ -93,11 +91,7 @@ export function createWar(h) {
   /* ───── battle ───── */
   function cards() {
     $("units").replaceChildren(...Object.keys(UNITS).filter((k) => k in B.left).map((k) => {
-      const pic = el("canvas", { width: 80, height: 72 }), p = pic.getContext("2d");
-      p.scale(2.1, 2.1);
-      p.translate(19, k === "ram" ? 25 : 30);
-      soldier(p, 0, 0, 0, k);
-      const b = el("button", { className: "card2" + (k === kind ? " on" : ""), disabled: !B.left[k], ariaLabel: `${UNITS[k].name}: ${B.left[k]}`, onclick: () => { kind = k; cards(); } }, pic, el("b", { textContent: B.left[k] }));
+      const b = el("button", { className: "card2" + (k === kind ? " on" : ""), disabled: !B.left[k], ariaLabel: `${UNITS[k].name}: ${B.left[k]}`, onclick: () => { kind = k; cards(); } }, h.world().photo(k), el("b", { textContent: B.left[k] }));
       b.setAttribute("aria-pressed", String(k === kind));
       return b;
     }));
@@ -113,7 +107,7 @@ export function createWar(h) {
   const star = (on) => el("i", { className: "star" + (on ? " on" : "") });
   function put(sx, sy, quiet) {
     if (!B || B.over) return;
-    const [tx, ty] = h.toTile(sx, sy), x = Math.round(tx * 100) / 100, y = Math.round(ty * 100) / 100;
+    const [tx, ty] = h.world().toTile(sx, sy), x = Math.round(tx * 100) / 100, y = Math.round(ty * 100) / 100;
     if (!inEdge(x, y)) return quiet || h.toast("Qal’a chetidagi yashil maydonga tashla");
     if (!(B.left[kind] > 0)) kind = Object.keys(B.left).find((k) => B.left[k] > 0) ?? kind;
     if (!drop(B, kind, x, y)) return;
@@ -124,7 +118,7 @@ export function createWar(h) {
   /** A finger held on the edge keeps dropping units; true tells the page not to move the map. */
   function press(sx, sy) {
     if (!B) return false;
-    const [tx, ty] = h.toTile(sx, sy);
+    const [tx, ty] = h.world().toTile(sx, sy);
     if (!inEdge(tx, ty)) return false;
     const at = [sx, sy];
     put(...at);
@@ -204,74 +198,33 @@ export function createWar(h) {
   }
 
   /* ───── drawing ───── */
-  /** real: time since the last frame, so the battle keeps its pace on a slow phone. */
+  /** g: the layer over the world, dt: seconds, real: milliseconds since the last frame, so the battle keeps its pace on a slow phone. */
   function frame(g, dt, time, real) {
+    const w = h.world();
     if (B && !B.over) {
       clock += real;
       while (clock >= 1000 / TICKS && !B.over) {
         clock -= 1000 / TICKS;
         for (const u of B.units) [u.px, u.py] = [u.x, u.y];
         step(B);
-        for (const e of B.events) {
-          if (e.shot) effects.push({ ...e, age: 0, life: 220, from: [e.shot.x + e.shot.size / 2, e.shot.y + e.shot.size / 2], to: [e.unit.x, e.unit.y] });
-          else if (e.hit) (e.hit.swing = 260), e.hit.kind === "archer" && effects.push({ arrow: true, age: 0, life: 200, from: [e.hit.x, e.hit.y], to: [e.foe.x + e.foe.size / 2, e.foe.y + e.foe.size / 2] });
-          else if (e.down) effects.push({ puff: true, age: 0, life: 700, to: [e.down.x + e.down.size / 2, e.down.y + e.down.size / 2] });
-        }
+        w.battleStep();
         if (B.tick % 5 === 0) hud();
       }
       if (B.over) { hud(); void report(); }
     }
-    if (B && !B.over) {
-      // Where units may be dropped.
-      g.fillStyle = "#D9FF7A55";
-      for (const [x, y, w, d] of [[-EDGE, -EDGE, SIZE + EDGE * 2, EDGE], [-EDGE, SIZE, SIZE + EDGE * 2, EDGE], [-EDGE, 0, EDGE, SIZE], [SIZE, 0, EDGE, SIZE]]) {
-        g.beginPath();
-        g.moveTo(...iso(x, y)); g.lineTo(...iso(x + w, y)); g.lineTo(...iso(x + w, y + d)); g.lineTo(...iso(x, y + d));
-        g.fill();
-      }
+    const k = B?.over ? 1 : Math.min(1, clock / (1000 / TICKS));
+    w.render(dt, k);
+    if (!B) return;
+    for (const b of B.bs) {
+      if (b.down ? b.kind === "wall" : b.hp >= b.max) continue;
+      const [x, y] = w.toScreen(b.x + b.size / 2, b.y + b.size / 2, b.down ? 1.2 : w.HIGH[b.kind]);
+      if (b.down) h.label("z z z", x, y - Math.sin(time / 400 + b.x) * 3);
+      else h.meter(g, x, y - 8, b.kind === "wall" ? 22 : 24 + b.size * 10, b.hp / b.max, "#F2A71B");
     }
-    const k = Math.min(1, clock / (1000 / TICKS));
-    const units = (B?.units ?? []).filter((u) => !u.away).map((u) => {
-      const px = u.px ?? u.x, py = u.py ?? u.y;
-      return { u, x: px + (u.x - px) * k, y: py + (u.y - py) * k, moving: px !== u.x || py !== u.y };
-    }).sort((a, b) => a.x + a.y - b.x - b.y);
-    let i = 0;
-    const unit = (p) => {
-      p.u.swing = Math.max(0, (p.u.swing ?? 0) - dt);
-      const [sx, sy] = iso(p.x, p.y);
-      soldier(g, sx, sy, p.moving ? time + p.u.n * 70 : 0, p.u.kind, p.u.swing / 260);
-      if (p.u.hp < p.u.max) h.meter(g, sx, sy - (p.u.kind === "ram" ? 27 : 34), 18, p.u.hp / p.u.max, "#5FD08A");
-    };
-    for (const b of order) {
-      while (i < units.length && units[i].x + units[i].y < b.x + b.y + b.size) unit(units[i++]);
-      g.globalAlpha = b.down ? 0.4 : 1;
-      drawBuilding(g, b.kind, b.x, b.y, b.size, b.level, b.down ? 0 : time, { gold: 1, hold: 2 });
-      g.globalAlpha = 1;
-    }
-    while (i < units.length) unit(units[i++]);
-    for (const b of order) {
-      const [cx, cy] = iso(b.x + b.size / 2, b.y + b.size / 2);
-      if (b.down && b.kind !== "wall") h.label("z z z", cx, cy - 26 - Math.sin(time / 400 + b.x) * 3);
-      else if (b.max && b.hp < b.max && !b.down) h.meter(g, cx, cy - (b.kind === "wall" ? 24 : 40 + b.size * 12), b.size * 16, b.hp / b.max, "#F2A71B");
-    }
-    effects = effects.filter((e) => (e.age += dt) < e.life);
-    for (const e of effects) {
-      const p = e.age / e.life;
-      if (e.puff) {
-        const [x, y] = iso(...e.to, 14);
-        g.fillStyle = `rgba(255,248,236,${0.8 * (1 - p)})`;
-        for (let n = 0; n < 6; n++) { g.beginPath(); g.arc(x + Math.cos(n) * 34 * p, y + Math.sin(n) * 17 * p - 10 * p, 9 * (1 - p) + 2, 0, 7); g.fill(); }
-        continue;
-      }
-      const high = e.arrow ? 14 : 58, a = iso(...e.from, high), b = iso(...e.to, 12);
-      const x = a[0] + (b[0] - a[0]) * p, y = a[1] + (b[1] - a[1]) * p - Math.sin(p * Math.PI) * 10;
-      g.fillStyle = e.arrow ? "#5B3A1C" : "#FFF3D6";
-      g.strokeStyle = "#5B3A1C";
-      g.lineWidth = 1;
-      g.beginPath();
-      g.arc(x, y, e.arrow ? 2.2 : 4.5, 0, 7);
-      g.fill();
-      if (!e.arrow) g.stroke();
+    for (const u of B.units) {
+      if (u.away || u.hp >= u.max) continue;
+      const px = u.px ?? u.x, py = u.py ?? u.y, [x, y] = w.toScreen(px + (u.x - px) * k, py + (u.y - py) * k, 1.35);
+      h.meter(g, x, y, 20, u.hp / u.max, "#5FD08A");
     }
   }
   return { openArmy, journal, hello, frame, press, drag, release, tap: (x, y) => put(x, y), active: () => !!rival, fighting: () => !!B };
