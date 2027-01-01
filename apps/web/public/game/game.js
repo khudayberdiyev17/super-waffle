@@ -148,7 +148,7 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 const goldTag = (n) => el("span", { className: "cost" }, el("i", { className: "ico-gold" }), nf(n));
-const coinTag = (n) => el("span", { className: "cost" }, el("i", { className: "ico-coin", textContent: "N" }), nf(n));
+const coinTag = (n) => el("span", { className: "cost" }, el("i", { className: "ico-coin", textContent: "T" }), nf(n));
 const row = (name, value) => el("div", { className: "row" }, el("span", { textContent: name }), el("b", {}, value));
 function sheet(title, ...kids) {
   $("stitle").textContent = title;
@@ -175,7 +175,7 @@ function info(b) {
     if (k.rate) rows.push(row("Keyingi daraja, soatiga", goldTag(k.rate[next])));
     if (k.space) rows.push(row("Keyingi daraja sig‘imi", goldTag(k.space[next])));
     rows.push(row("Qurilish vaqti", minutes(k.minutes[next])));
-    up = el("button", { className: "big main", disabled: blocked || S.gold < k.gold[next] || S.coins < coins, onclick: () => void send("upgrade", { id: b.id }, k.minutes[next] ? "Usta ishga tushdi" : "Tayyor") }, blocked ? "Avval qal’ani ko‘taring" : S.gold < k.gold[next] ? "Oltin yetmaydi" : S.coins < coins ? "Coin yetmaydi" : "Ko‘tarish", !blocked && goldTag(k.gold[next]), !blocked && coins > 0 && coinTag(coins));
+    up = el("button", { className: "big main", disabled: blocked || S.gold < k.gold[next] || S.coins < coins, onclick: () => void send("upgrade", { id: b.id }, k.minutes[next] ? "Usta ishga tushdi" : "Tayyor") }, blocked ? "Avval qal’ani ko‘taring" : S.gold < k.gold[next] ? "Oltin yetmaydi" : S.coins < coins ? "Tizim coin yetmaydi" : "Ko‘tarish", !blocked && goldTag(k.gold[next]), !blocked && coins > 0 && coinTag(coins));
   } else if (max > 1) rows.push(row("Daraja", "eng yuqori"));
   sheet(title, el("p", { textContent: k.about }), el("div", { className: "rows" }, ...rows), el("div", { className: "btns" }, el("button", { className: "big", textContent: "Ko‘chirish", onclick: () => startPlace(b.kind, b) }), up));
 }
@@ -196,7 +196,7 @@ function exchange() {
     input.value = input.value.replace(/\D/g, "").slice(0, 5);
     const n = Number(input.value);
     go.disabled = n < 1 || n > most;
-    go.textContent = n > S.coins ? "Coin yetmaydi" : n > room ? "Xazinaga sig‘maydi" : `${nf(n)} coin → ${nf(n * S.goldPerCoin)} oltin`;
+    go.textContent = n > S.coins ? "Tizim coin yetmaydi" : n > room ? "Xazinaga sig‘maydi" : `${nf(n)} coin → ${nf(n * S.goldPerCoin)} oltin`;
   };
   const step = (d) => el("button", { className: "round", textContent: d > 0 ? "+" : "−", ariaLabel: d > 0 ? "Ko‘paytirish" : "Kamaytirish", onclick: () => { input.value = String(Math.max(0, Math.min(most, Number(input.value) + d))); show(); } });
   input.oninput = show;
@@ -204,11 +204,11 @@ function exchange() {
   show();
   sheet(
     "Coin va oltin",
-    el("p", { textContent: `Maktabda yig‘ilgan coin oltinga aylanadi. Qaytarib bo‘lmaydi. Sizda ${nf(S.coins)} coin bor.` }),
+    el("p", { textContent: `Tizim coin oltinga aylanadi. Qaytarib bo‘lmaydi. Sizda ${nf(S.coins)} tizim coin bor. Ular har kuni kirganda yig‘iladi.` }),
     el("div", { className: "num" }, step(-5), input, step(5)),
     el("div", { className: "btns" }, go),
     el("h2", { textContent: "Oylik ulush" }),
-    el("p", { textContent: `Oyda konlardan yig‘ilgan oltinning 5 foizi keyingi oyda maktab coiniga aylanadi, ko‘pi bilan ${m.cap} coin.` }),
+    el("p", { textContent: `Oyda konlardan yig‘ilgan oltinning 5 foizi keyingi oyda tizim coiniga aylanadi, ko‘pi bilan ${m.cap} coin.` }),
     el("div", { className: "rows" }, row("Shu oyda yig‘ildi", goldTag(m.collected)), row("O‘tgan oyda", goldTag(m.lastCollected))),
     el("div", { className: "btns" }, el("button", { className: "big", disabled: m.taken || m.coins < 1, textContent: m.taken ? "Bu oy olingan" : m.coins ? `${m.coins} coin olish` : "Hozircha yo‘q", onclick: async () => { if (await send("cashout", {}, "Coin hisobingizga tushdi")) exchange(); } })),
   );

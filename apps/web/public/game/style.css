@@ -15,7 +15,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #0E7C86;outline-offset:2p
 .bar{height:6px;border-radius:3px;background:#EBDCC2;overflow:hidden;margin-top:2px}
 .bar>div{height:100%;width:0;background:#F2A71B}
 .ico-gold{width:22px;height:16px;background:linear-gradient(#FFD75E,#E89A0C);clip-path:polygon(18% 0,82% 0,100% 100%,0 100%);flex:none}
-.ico-coin{width:22px;height:22px;border-radius:50%;background:#F59E0B;border:2px solid #FBBF24;color:#FFFBEB;font:900 11px/18px sans-serif;text-align:center;flex:none}
+.ico-coin{width:22px;height:22px;border-radius:50%;background:#0F766E;border:2px solid #2DD4BF;color:#F0FDFA;font:900 11px/18px sans-serif;text-align:center;flex:none}
 #actions,#place{position:fixed;left:0;right:0;bottom:env(safe-area-inset-bottom);display:flex;gap:10px;justify-content:space-between;align-items:center;padding:14px;pointer-events:none}
 #actions>*,#place>button{pointer-events:auto}
 #placehint{background:#3B2A1Acc;color:#fff;border-radius:12px;padding:8px 12px;font-size:14px;text-align:center}

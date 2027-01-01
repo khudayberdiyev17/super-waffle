@@ -47,6 +47,8 @@ model User {
   /// An administrator with a staff role is limited to that role's permissions; without one they have full access.
   staffRoleId         String?
   staffRole           StaffRole?           @relation(fields: [staffRoleId], references: [id], onDelete: Restrict)
+  /// Widget ids of this account's home page, in order; null shows the default set of the role.
+  homeWidgets         Json?
 
   @@index([reviewStatus, createdAt, id])
   @@index([staffRoleId])
@@ -140,6 +142,8 @@ model Subject {
 model Student {
   coins            CoinEntry[]
   rewardOrders     RewardOrder[]
+  auctionsLed      Auction[]
+  auctionBids      AuctionBid[]
   gameBase         GameBase?
   contracts        StudentContract[]
   charges          StudentCharge[]
@@ -786,6 +790,7 @@ model StoredFile {
   homework    Homework[]
   submissions HomeworkSubmission[]
   rewards     Reward[]
+  auctions    Auction[]
 }
 
 /// Optional behaviour mark a teacher gives a pupil in one lesson (5 a’lo, 4 yaxshi, 3 qoniqarli, 2 qoniqarsiz).
@@ -870,7 +875,9 @@ model Notification {
 model CoinEntry {
   id         String    @id @default(uuid())
   studentId  String
-  /// MARK, STREAK, CONDUCT and PAYMENT are earned automatically; TEACHER is given by hand; SPEND is a reward order or coins put into the game; GAME comes back from the game.
+  /// ACADEMIC buys gifts and wins auctions; SYSTEM is for the game, and for a limited share of an auction bid.
+  kind       String    @default("ACADEMIC")
+  /// MARK, STREAK, CONDUCT and PAYMENT are earned automatically; VISIT and VISIT_STREAK by opening the app every day; TEACHER is given by hand; SPEND is a reward order, an auction bid or coins put into the game; GAME comes back from the game.
   source     String
   /// What the coins are for, e.g. "mark:<id>": the same event never pays twice.
   key        String    @unique
@@ -879,7 +886,7 @@ model CoinEntry {
   onDate     DateTime  @db.Date
   /// First day of an attendance streak.
   fromDate   DateTime? @db.Date
-  /// Mark (or streak length) that earned the coins; if the journal falls below it, the row is voided.
+  /// Mark (or streak length) that earned the coins; if the journal falls below it, the row is voided. For VISIT: days in a row.
   basis      Int?
   givenById  String?
   createdAt  DateTime  @default(now())
@@ -892,6 +899,7 @@ model CoinEntry {
 
   @@index([studentId, onDate])
   @@index([givenById, createdAt])
+  @@index([studentId, kind])
 }
 
 /// A gift pupils can order with coins. No stock value means unlimited.
@@ -925,6 +933,46 @@ model RewardOrder {
   student     Student   @relation(fields: [studentId], references: [id], onDelete: Restrict)
 
   @@index([status, createdAt])
+  @@index([studentId])
+}
+
+/// A gift sold to the highest bid. OPEN until endsAt, then SOLD or UNSOLD; GIVEN once handed over; CANCELLED returns the coins.
+model Auction {
+  id          String       @id @default(uuid())
+  name        String
+  description String       @default("")
+  imageId     String?
+  startPrice  Int
+  step        Int
+  startsAt    DateTime
+  endsAt      DateTime
+  status      String       @default("OPEN")
+  /// The highest bid and who made it; that pupil's coins are already taken.
+  price       Int          @default(0)
+  leaderId    String?
+  note        String       @default("")
+  createdAt   DateTime     @default(now())
+  handledAt   DateTime?
+  handledById String?
+  image       StoredFile?  @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  leader      Student?     @relation(fields: [leaderId], references: [id], onDelete: Restrict)
+  bids        AuctionBid[]
+
+  @@index([status, endsAt])
+}
+
+model AuctionBid {
+  id        String   @id @default(uuid())
+  auctionId String
+  studentId String
+  amount    Int
+  /// System coins inside "amount".
+  system    Int      @default(0)
+  createdAt DateTime @default(now())
+  auction   Auction  @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@index([auctionId, amount])
   @@index([studentId])
 }
 

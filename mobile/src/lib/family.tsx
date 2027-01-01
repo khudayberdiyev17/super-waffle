@@ -15,8 +15,8 @@ type Family = {
   loading: boolean;
   error: string | null;
   reload: () => Promise<void>;
-  /** Coin balance for the top bar; only a pupil has one there. */
-  coins: number | null;
+  /** Coin balances for the top bar; only a pupil has one there. */
+  coins: { academic: number; system: number } | null;
   reloadCoins: () => void;
 };
 const Ctx = createContext<Family | null>(null);
@@ -36,8 +36,8 @@ export function FamilyProvider({ children: nodes }: { children: ReactNode }) {
     void storage.set(K_CHILD, id);
   }, []);
   const pupil = data?.role === "STUDENT" ? data.items[0]?.id : undefined;
-  const { data: wallet, reload: loadCoins } = useLoad<{ balance: number }>(pupil ? `coins/balance/${pupil}` : null);
-  const coins = wallet?.balance ?? null;
+  const { data: wallet, reload: loadCoins } = useLoad<{ academic: number; system: number }>(pupil ? `coins/balance/${pupil}` : null);
+  const coins = wallet ?? null;
   const reloadCoins = useCallback(() => void loadCoins(), [loadCoins]);
   const value = useMemo<Family>(() => {
     const items = data?.items ?? [];

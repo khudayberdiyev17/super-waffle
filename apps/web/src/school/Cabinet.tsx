@@ -16,6 +16,10 @@ import MenuBookOutlined from "@mui/icons-material/MenuBookOutlined";
 import EmojiEventsOutlined from "@mui/icons-material/EmojiEventsOutlined";
 import WorkspacePremiumOutlined from "@mui/icons-material/WorkspacePremiumOutlined";
 import PersonOutlineRounded from "@mui/icons-material/PersonOutlineRounded";
+import AssignmentOutlined from "@mui/icons-material/AssignmentOutlined";
+import PaidOutlined from "@mui/icons-material/PaidOutlined";
+import SportsEsportsOutlined from "@mui/icons-material/SportsEsportsOutlined";
+import GavelRounded from "@mui/icons-material/GavelRounded";
 import LinkOffRounded from "@mui/icons-material/LinkOffRounded";
 import ReceiptLongOutlined from "@mui/icons-material/ReceiptLongOutlined";
 import { type User } from "../api";
@@ -23,6 +27,10 @@ import { EmptyState, IconTile, NameAvatar, PageHeader, Section, StatCard, Status
 import { ColorDot, hhmm, scoreTint, todayIso, useLoad, WEEKDAYS } from "../kit";
 import { tints, tokens, type Tint } from "../theme";
 import { monthName, som } from "./Finance";
+import { num } from "./Coins";
+import { LotList } from "../Home";
+import { HomeBoard, HomeData, linkWidgets, useHome, type Widget } from "../HomeBoard";
+import { Lines, ListCard, Stat } from "../homeParts";
 
 /* ───────────── types ───────────── */
 type Subject = { id?: string; name: string; color: string };
@@ -199,70 +207,128 @@ type Overview = {
   balance: null | { charged: number; paid: number; balance: number };
 };
 
-export function CabinetHome() {
-  const { child, maxMark, parent } = useCabinet();
-  const { data, error, loading } = useLoad<Overview>(`cabinet/${child.id}/overview`);
-  const a = data?.attendance;
+const useOverview = () => useHome<Overview>(`cabinet/${useCabinet().child.id}/overview`);
+
+function AverageStat() {
+  const { maxMark } = useCabinet();
+  const o = useOverview();
+  const n = o.data?.average ?? null;
+  return <Stat from={o} icon={<StarOutlineRounded />} label="O‘rtacha baho" tint={n !== null ? markTint(n, maxMark) : "slate"} value={n !== null ? n.toFixed(1) : "—"} hint={`So‘nggi ${o.data?.marks.length ?? 0} ta baho · 1–${maxMark}`} />;
+}
+function MonthAttendanceStat() {
+  const o = useOverview();
+  const a = o.data?.attendance;
   const rate = a && a.total ? Math.round(((a.present + a.late) / a.total) * 100) : null;
+  return <Stat from={o} icon={<EventAvailableOutlined />} label="Bu oy davomat" tint={rate === null ? "slate" : rate >= 95 ? "green" : rate >= 85 ? "orange" : "red"} value={rate === null ? "—" : `${rate}%`} hint={a ? `${a.absent} sababsiz · ${a.excused} sababli · ${a.late} kechikish` : undefined} />;
+}
+function LessonsStat() {
+  const o = useOverview();
+  return <Stat from={o} icon={<ScheduleOutlined />} label="Bugun darslar" value={o.data?.today.length ?? 0} hint={uzDate(new Date(), { weekday: true })} />;
+}
+function BalanceStat() {
+  const o = useOverview();
+  const b = o.data?.balance;
+  return <Stat from={o} icon={<AccountBalanceWalletOutlined />} label={b && b.balance < 0 ? "Oldindan to‘langan" : "To‘lov qarzi"} tint={!b ? "slate" : b.balance > 0 ? "red" : "green"} value={b ? som(Math.abs(b.balance)) : "—"} hint="Batafsil" to={p("tolovlar")} />;
+}
+function CoinStat({ kind }: { kind: "ACADEMIC" | "SYSTEM" }) {
+  const c = useHome<{ academic: number; system: number }>(`coins/balance/${useCabinet().child.id}`);
+  const academic = kind === "ACADEMIC";
+  return <Stat from={c} icon={academic ? <PaidOutlined /> : <SportsEsportsOutlined />} label={academic ? "Akademik coin" : "Tizim coin"} tint={academic ? "orange" : "teal"} value={num((academic ? c.data?.academic : c.data?.system) ?? 0)} hint={academic ? "Sovg‘alar uchun" : "NIS GAME uchun"} to={p("coin")} />;
+}
+function LessonsWidget() {
+  const { maxMark } = useCabinet();
+  const { data, loading, error } = useOverview();
   return (
-    <Box>
-      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0,1fr))", lg: `repeat(${parent ? 4 : 3}, minmax(0,1fr))` }, gap: 2, mb: 3 }}>
-        <StatCard icon={<StarOutlineRounded />} label="O‘rtacha baho" loading={loading} tint={data?.average != null ? markTint(data.average, maxMark) : "slate"} value={data?.average != null ? data.average.toFixed(1) : "—"} hint={`So‘nggi ${data?.marks.length ?? 0} ta baho · 1–${maxMark}`} />
-        <StatCard icon={<EventAvailableOutlined />} label="Bu oy davomat" loading={loading} tint={rate === null ? "slate" : rate >= 95 ? "green" : rate >= 85 ? "orange" : "red"} value={rate === null ? "—" : `${rate}%`} hint={a ? `${a.absent} sababsiz · ${a.excused} sababli · ${a.late} kechikish` : undefined} />
-        <StatCard icon={<ScheduleOutlined />} label="Bugun darslar" loading={loading} tint="blue" value={data?.today.length ?? 0} hint={uzDate(new Date(), { weekday: true })} />
-        {parent && (
-          <StatCard
-            icon={<AccountBalanceWalletOutlined />}
-            label={data?.balance && data.balance.balance < 0 ? "Oldindan to‘langan" : "To‘lov qarzi"}
-            loading={loading}
-            tint={!data?.balance ? "slate" : data.balance.balance > 0 ? "red" : "green"}
-            value={data?.balance ? som(Math.abs(data.balance.balance)) : "—"}
-            hint={<Box component={RouterLink} to={p("tolovlar")} sx={{ color: "inherit" }}>Batafsil</Box>}
-          />
-        )}
-      </Box>
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0,1.35fr) minmax(0,1fr)" }, gap: 3, alignItems: "start" }}>
-        <Section title="Bugungi darslar" actions={<Button size="small" component={RouterLink} to={p("kundalik")} endIcon={<ArrowForwardRounded />}>Kundalik</Button>}>
-          {loading && !data ? <Loading /> : data?.today.length ? data.today.map((l) => <LessonLine key={l.slotId} l={l} max={maxMark} />) : <EmptyState compact title="Bugun dars yo‘q" />}
-        </Section>
-        <Stack gap={3}>
-          <Section title="So‘nggi baholar" actions={<Button size="small" component={RouterLink} to={p("baholar")} endIcon={<ArrowForwardRounded />}>Barchasi</Button>}>
-            {loading && !data ? <Loading /> : data?.marks.length ? (
-              <Stack>
-                {data.marks.map((m) => (
-                  <Stack key={m.id} direction="row" alignItems="center" gap={1.5} sx={{ py: 1, "& + &": { borderTop: `1px solid ${tokens.border}` } }}>
-                    <MarkBadge mark={m.mark} max={maxMark} />
-                    <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <SubjectName s={m.subject} />
-                      {m.comment && <Typography variant="caption" color="text.secondary" noWrap component="p">{m.comment}</Typography>}
-                    </Box>
-                    <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>{uzDate(m.date)}</Typography>
-                  </Stack>
-                ))}
-              </Stack>
-            ) : <EmptyState compact title="Hali baho yo‘q" />}
-          </Section>
-          <Section title="Uy vazifalari" subtitle="So‘nggi 7 kun">
-            {loading && !data ? <Loading /> : data?.homework.length ? (
-              <Stack gap={1.25}>
-                {data.homework.map((h) => (
-                  <Box key={h.id}>
-                    <Stack direction="row" justifyContent="space-between" gap={1}>
-                      <SubjectName s={h.subject} />
-                      <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>{uzDate(h.date)}</Typography>
-                    </Stack>
-                    <Typography variant="body2" sx={{ mt: 0.25, pl: 2.25, whiteSpace: "pre-wrap" }}>{h.text}</Typography>
-                  </Box>
-                ))}
-              </Stack>
-            ) : <EmptyState compact title="Uy vazifasi berilmagan" />}
-          </Section>
-        </Stack>
-      </Box>
-    </Box>
+    <Section title="Bugungi darslar" actions={<Button size="small" component={RouterLink} to={p("kundalik")} endIcon={<ArrowForwardRounded />}>Kundalik</Button>}>
+      {error && !data ? <Alert severity="error">{error}</Alert> : loading && !data ? <Loading /> : data?.today.length ? data.today.map((l) => <LessonLine key={l.slotId} l={l} max={maxMark} />) : <EmptyState compact title="Bugun dars yo‘q" />}
+    </Section>
   );
 }
+function MarksWidget() {
+  const { maxMark } = useCabinet();
+  const { data, loading, error } = useOverview();
+  return (
+    <Section title="So‘nggi baholar" actions={<Button size="small" component={RouterLink} to={p("baholar")} endIcon={<ArrowForwardRounded />}>Barchasi</Button>}>
+      {error && !data ? <Alert severity="error">{error}</Alert> : loading && !data ? <Loading /> : data?.marks.length ? (
+        <Stack>
+          {data.marks.map((m) => (
+            <Stack key={m.id} direction="row" alignItems="center" gap={1.5} sx={{ py: 1, "& + &": { borderTop: `1px solid ${tokens.border}` } }}>
+              <MarkBadge mark={m.mark} max={maxMark} />
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <SubjectName s={m.subject} />
+                {m.comment && <Typography variant="caption" color="text.secondary" noWrap component="p">{m.comment}</Typography>}
+              </Box>
+              <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>{uzDate(m.date)}</Typography>
+            </Stack>
+          ))}
+        </Stack>
+      ) : <EmptyState compact title="Hali baho yo‘q" />}
+    </Section>
+  );
+}
+function HomeworkWidget() {
+  const { data, loading, error } = useOverview();
+  return (
+    <Section title="Uy vazifalari" subtitle="So‘nggi 7 kun">
+      {error && !data ? <Alert severity="error">{error}</Alert> : loading && !data ? <Loading /> : data?.homework.length ? (
+        <Stack gap={1.25}>
+          {data.homework.map((h) => (
+            <Box key={h.id}>
+              <Stack direction="row" justifyContent="space-between" gap={1}>
+                <SubjectName s={h.subject} />
+                <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>{uzDate(h.date)}</Typography>
+              </Stack>
+              <Typography variant="body2" sx={{ mt: 0.25, pl: 2.25, whiteSpace: "pre-wrap" }}>{h.text}</Typography>
+            </Box>
+          ))}
+        </Stack>
+      ) : <EmptyState compact title="Uy vazifasi berilmagan" />}
+    </Section>
+  );
+}
+type TaskRow = { id: string; title: string; dueOn: string; subject: Subject; state: string };
+function TasksWidget() {
+  const t = useHome<{ items: TaskRow[] }>(`tasks/student/${useCabinet().child.id}`);
+  const open = t.data?.items.filter((i) => ["OPEN", "MISSING", "RETURNED"].includes(i.state)).sort((a, b) => b.dueOn.localeCompare(a.dueOn));
+  return <ListCard title="Bajarilmagan topshiriqlar" to={p("topshiriqlar")} from={t} items={open?.slice(0, 6)} empty="Hammasi bajarilgan" rowKey={(i) => i.id} row={(i) => <><Lines top={i.title} bottom={i.subject.name} /><StatusPill label={i.state === "MISSING" ? "Muddati o‘tgan" : i.state === "RETURNED" ? "Qaytarilgan" : `${uzDate(i.dueOn)}gacha`} tint={i.state === "MISSING" ? "red" : i.state === "RETURNED" ? "violet" : "blue"} /></>} />;
+}
+function AchievementsWidget() {
+  const a = useHome<{ achievements: { id: string; title: string; award: string; achievedOn: string }[] }>(`cabinet/${useCabinet().child.id}/achievements`);
+  return <ListCard title="Yutuqlar" to={p("yutuqlar")} from={a} items={a.data?.achievements.slice(0, 5)} empty="Hali yutuq kiritilmagan" rowKey={(i) => i.id} row={(i) => <><IconTile icon={<EmojiEventsOutlined />} tint="orange" size={36} /><Lines top={i.title} bottom={[i.award, uzDate(i.achievedOn)].filter(Boolean).join(" · ")} /></>} />;
+}
+type PayRow = { id: string; date: string; type: "CHARGE" | "PAYMENT" | "REFUND"; month: string | null; amount: number };
+function PaymentsWidget() {
+  const t = useHome<{ entries: PayRow[] }>(`cabinet/${useCabinet().child.id}/payments`);
+  return <ListCard title="So‘nggi to‘lovlar" to={p("tolovlar")} from={t} items={t.data?.entries.slice(0, 6)} empty="Hali to‘lov yo‘q" rowKey={(i) => i.id} row={(i) => <><Lines top={i.type === "CHARGE" ? "Oylik to‘lov hisoblandi" : i.type === "PAYMENT" ? "To‘landi" : "Qaytarildi"} bottom={i.month ? monthName(i.month) : uzDate(i.date)} /><Typography fontWeight={600} sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: i.type === "PAYMENT" ? tokens.success : tokens.fg }}>{i.type === "PAYMENT" ? "+" : ""}{som(i.amount)}</Typography></>} />;
+}
+
+function CabinetBoard({ user }: { user: User }) {
+  const { child, parent } = useCabinet();
+  const study = "O‘qish",
+    other = "Coin va yutuqlar";
+  const widgets: Widget[] = [
+    { id: "average", title: "O‘rtacha baho", icon: <StarOutlineRounded />, tint: "green", group: study, size: "s", node: <AverageStat /> },
+    { id: "attendance", title: "Bu oy davomat", icon: <EventAvailableOutlined />, tint: "green", group: study, size: "s", node: <MonthAttendanceStat /> },
+    { id: "lessons-count", title: "Bugun darslar soni", icon: <ScheduleOutlined />, tint: "blue", group: study, size: "s", node: <LessonsStat /> },
+    { id: "lessons", title: "Bugungi darslar", icon: <ScheduleOutlined />, tint: "blue", group: study, size: "m", node: <LessonsWidget /> },
+    { id: "marks", title: "So‘nggi baholar", icon: <StarOutlineRounded />, tint: "green", group: study, size: "m", node: <MarksWidget /> },
+    { id: "homework", title: "Uy vazifalari", icon: <MenuBookOutlined />, tint: "violet", group: study, size: "m", node: <HomeworkWidget /> },
+    { id: "tasks", title: "Bajarilmagan topshiriqlar", icon: <AssignmentOutlined />, tint: "orange", group: study, size: "m", node: <TasksWidget /> },
+    ...(parent
+      ? ([
+          { id: "balance", title: "To‘lov qarzi", icon: <AccountBalanceWalletOutlined />, tint: "red", group: "To‘lovlar", size: "s", node: <BalanceStat /> },
+          { id: "payments", title: "So‘nggi to‘lovlar", icon: <ReceiptLongOutlined />, tint: "blue", group: "To‘lovlar", size: "m", node: <PaymentsWidget /> },
+        ] satisfies Widget[])
+      : []),
+    { id: "coins", title: "Akademik coin", icon: <PaidOutlined />, tint: "orange", group: other, size: "s", node: <CoinStat kind="ACADEMIC" /> },
+    { id: "system-coins", title: "Tizim coin", icon: <SportsEsportsOutlined />, tint: "teal", group: other, size: "s", node: <CoinStat kind="SYSTEM" /> },
+    { id: "auctions", title: "NIS auksion", icon: <GavelRounded />, tint: "orange", group: other, size: "m", node: <LotList path={`coins/auctions/${child.id}`} to={p("auksion")} /> },
+    { id: "achievements", title: "Yutuqlar", icon: <EmojiEventsOutlined />, tint: "orange", group: other, size: "m", node: <AchievementsWidget /> },
+    ...linkWidgets(user),
+  ];
+  return <HomeBoard user={user} widgets={widgets} defaults={["average", "attendance", "lessons-count", parent ? "balance" : "coins", "lessons", "marks", "homework", "tasks"]} />;
+}
+export const CabinetHome = ({ user }: { user: User }) => <HomeData><CabinetBoard user={user} /></HomeData>;
 
 /* ───────────── diary ───────────── */
 export function DiaryPage() {

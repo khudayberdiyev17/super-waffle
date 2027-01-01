@@ -7,7 +7,7 @@ import { can, type User } from "./api";
 import { AuthPage } from "./AuthPage";
 import { AppShell, Logo } from "./AppShell";
 import { FamilyHome } from "./Dashboard";
-import { AdminHome } from "./Home";
+import { AdminHome, FinanceHome } from "./Home";
 import { AcademicsPage, AchievementsPage, ComingSoon, PastoralPage } from "./Pages";
 import { CertificatesPage, GuardiansPage, PeriodsPage, SubjectsPage } from "./school/Setup";
 import { StudentProfilePage, StudentsPage } from "./school/Students";
@@ -31,6 +31,7 @@ import { CabinetReportCardPage, ConductPage, FinalGradesPage, GradeRulePage, Rep
 import { NotificationsPage } from "./school/Notifications";
 import { IntegrationsPage } from "./school/Integrations";
 import { CabinetGamePage, GameAdminPage } from "./school/Game";
+import { AuctionScreen, CabinetAuctionPage } from "./school/Auction";
 import { CabinetCoinsPage, GamificationPage, GiveCoinsPage } from "./school/Coins";
 import { AttendanceAnalyticsPage, ClassRatingPage, MarkAnalyticsPage, PerformancePage, TeacherWorkPage } from "./school/Analytics";
 
@@ -74,11 +75,11 @@ function StaffRoutes({ user }: { user: User }) {
   // Pages outside a staff role render a "no access" notice; the API refuses the data as well.
   const gate: Gate = (path, el) => (canOpen(user, "/portal/" + path) ? el : <NoAccess />);
   const home = admin && !can(user, "dashboard.view") ? firstPage(user) : undefined;
-  // The finance role (hisobchi) sees only money pages; its home is the cash desk.
+  // The finance role (hisobchi) sees only money pages.
   if (user.role === "FINANCE")
     return (
       <>
-        <Route index element={<Navigate to="moliya/kassa" replace />} />
+        <Route index element={<FinanceHome user={user} />} />
         {FinanceRoutes(gate)}
         <Route path="*" element={<Navigate to="/portal/moliya/kassa" replace />} />
       </>
@@ -148,9 +149,10 @@ function FamilyRoutes({ user }: { user: User }) {
   return (
     <>
       <Route element={<CabinetLayout user={user} />}>
-        <Route index element={<CabinetHome />} />
+        <Route index element={<CabinetHome user={user} />} />
         <Route path="kundalik" element={<DiaryPage />} />
         <Route path="coin" element={<CabinetCoinsPage />} />
+        <Route path="auksion" element={<CabinetAuctionPage />} />
         {user.role === "STUDENT" && <Route path="oyin" element={<CabinetGamePage />} />}
         <Route path="baholar" element={<MarksPage />} />
         <Route path="topshiriqlar" element={<CabinetTasksPage />} />
@@ -210,6 +212,7 @@ function App() {
       {/* Accounts not yet approved by the school only see their review status. */}
       {user && !staff && !family && <Route path="/portal" element={<FamilyHome user={user} onLogout={() => setUser(null)} />} />}
       {user && !staff && !family && <Route path="/portal/*" element={<Navigate to="/portal" replace />} />}
+      {user?.role === "ADMIN" && can(user, "coins.view") && <Route path="/ekran/auksion/:id" element={<AuctionScreen />} />}
       <Route path="*" element={<Navigate to={user ? "/portal" : "/login"} replace />} />
     </Routes>
   );

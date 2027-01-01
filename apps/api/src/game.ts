@@ -2,7 +2,7 @@
  * NIS GAME: a pupil's own fortress. The page (apps/web/public/game) only draws; every number is
  * computed here from timestamps, so nothing can be gained by changing the page or the phone's clock.
  *
- * Gold lives inside the game. School coins enter it one way (donate, extra builders, high castle levels);
+ * Gold lives inside the game. System coins enter it one way (donate, extra builders, high castle levels);
  * once a month a small, capped share of the gold collected in the previous month comes back as coins.
  * The cap keeps studying more rewarding than playing.
  *
@@ -217,7 +217,7 @@ async function view(tx: Tx, w: World, name: string, lock: Lock | null) {
     grid: GRID,
     gold: base.gold,
     capacity: capacity(list, now),
-    coins: await balanceOf(tx, base.studentId),
+    coins: await balanceOf(tx, base.studentId, "SYSTEM"),
     goldPerCoin: rules.goldPerCoin,
     monthly: await monthly(tx, w),
     castle: castleLevel(list, now),
@@ -387,8 +387,8 @@ async function pay(tx: Tx, w: World, gold: number, coins: number, reason: string
   if (w.base.gold < gold) throw new ConflictException("Oltin yetarli emas");
   if (coins) {
     await lockCoins(tx);
-    if ((await balanceOf(tx, w.base.studentId)) < coins) throw new ConflictException("Coin yetarli emas");
-    await tx.coinEntry.create({ data: { studentId: w.base.studentId, source: "SPEND", key: `game:${randomUUID()}`, amount: -coins, reason, onDate: day(today()) } });
+    if ((await balanceOf(tx, w.base.studentId, "SYSTEM")) < coins) throw new ConflictException("Tizim coin yetarli emas");
+    await tx.coinEntry.create({ data: { studentId: w.base.studentId, kind: "SYSTEM", source: "SPEND", key: `game:${randomUUID()}`, amount: -coins, reason, onDate: day(today()) } });
   }
   if (gold) await tx.gameBase.update({ where: { studentId: w.base.studentId }, data: { gold: { decrement: gold } } });
 }
@@ -498,7 +498,7 @@ export class GameController {
       if (m.coins < 1) throw new ConflictException("Hozircha coinga almashtiradigan oltin yo‘q");
       await lockCoins(tx);
       await tx.gameBase.update({ where: { studentId: w.base.studentId }, data: { gold: { decrement: m.coins * w.rules.goldPerCoin } } });
-      await tx.coinEntry.create({ data: { studentId: w.base.studentId, source: "GAME", key: `game-month:${w.base.studentId}:${w.base.month}`, amount: m.coins, reason: "NIS GAME: oylik ulush", onDate: day(today()) } });
+      await tx.coinEntry.create({ data: { studentId: w.base.studentId, kind: "SYSTEM", source: "GAME", key: `game-month:${w.base.studentId}:${w.base.month}`, amount: m.coins, reason: "NIS GAME: oylik ulush", onDate: day(today()) } });
     });
   }
 }
@@ -604,7 +604,7 @@ export class GameBattleController {
       const s = await lastSeason(tx, w);
       if (s.taken || s.coins < 1) throw new ConflictException("Mavsum mukofoti yo‘q yoki olingan");
       await lockCoins(tx);
-      await tx.coinEntry.create({ data: { studentId: w.base.studentId, source: "GAME", key: `game-season:${w.base.studentId}:${w.base.month}`, amount: s.coins, reason: `NIS GAME: mavsumda ${s.place}-o‘rin`, onDate: day(today()) } });
+      await tx.coinEntry.create({ data: { studentId: w.base.studentId, kind: "SYSTEM", source: "GAME", key: `game-season:${w.base.studentId}:${w.base.month}`, amount: s.coins, reason: `NIS GAME: mavsumda ${s.place}-o‘rin`, onDate: day(today()) } });
     });
   }
 
@@ -625,7 +625,7 @@ export class GameRulesController {
     return { rules: await gameRules(), players, today: today_, battles };
   }
 
-  /** Every pupil with their coins and their game, the strongest first; "started: false" has never opened it. */
+  /** Every pupil with their system coins and their game, the strongest first; "started: false" has never opened it. */
   @Get("players") async players(@Req() req: Request) {
     await admin(req);
     const now = new Date(),
@@ -633,7 +633,7 @@ export class GameRulesController {
       on = day(today());
     const [students, sums, bases, wins] = await Promise.all([
       db.student.findMany({ where: { archivedAt: null }, select: studentSelect() }),
-      db.coinEntry.groupBy({ by: ["studentId"], where: { voidedAt: null }, _sum: { amount: true } }),
+      db.coinEntry.groupBy({ by: ["studentId"], where: { kind: "SYSTEM", voidedAt: null }, _sum: { amount: true } }),
       db.gameBase.findMany({ include: { buildings: true } }),
       db.gameBattle.groupBy({ by: ["attackerId"], where: { finishedAt: { not: null }, stars: { gt: 0 }, onDate: { gte: day(`${month}-01`) } }, _count: true }),
     ]);

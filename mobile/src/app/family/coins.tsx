@@ -80,12 +80,27 @@ function Body({ child, stamp, toast }: { child: CabinetChild; stamp: number; toa
   return (
     <>
       <View style={st.hero}>
-        <Text style={st.heroLabel}>Hozirgi coin</Text>
-        <CoinValue value={w.balance} size={34} color="#78350F" />
-        <Text style={st.heroLabel}>
-          Yig'ilgan {num(w.earned)} · sarflangan {num(w.spent)}
-        </Text>
+        <Text style={st.heroLabel}>Akademik coin</Text>
+        <CoinValue value={w.academic} size={34} color="#78350F" />
+        <Text style={st.heroLabel}>Sovg'a va auksion uchun</Text>
       </View>
+      <View style={[st.hero, { backgroundColor: "#F0FDFA", borderColor: "#5EEAD4" }]}>
+        <Text style={[st.heroLabel, { color: "#115E59" }]}>Tizim coin</Text>
+        <CoinValue kind="SYSTEM" value={w.system} size={34} color="#134E4A" />
+        <Text style={[st.heroLabel, { color: "#115E59" }]}>NIS GAME uchun</Text>
+      </View>
+      {w.visits.coins || w.visits.daily ? (
+        <Card style={{ gap: 10 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Ionicons name="calendar" size={22} color="#0F766E" />
+            <Text style={st.strong}>Kirish seriyasi: {w.visits.days} kun</Text>
+          </View>
+          <View style={st.track}>
+            <View style={[st.fill, { backgroundColor: "#0F766E", width: `${((w.visits.days % w.visits.goal || (w.visits.days ? w.visits.goal : 0)) / w.visits.goal) * 100}%` }]} />
+          </View>
+          <Text style={st.muted}>{[w.visits.daily ? `Har kuni ${w.visits.daily} coin` : "", w.visits.coins ? `har ${w.visits.goal} kunda yana ${w.visits.coins} coin` : ""].filter(Boolean).join(", ")}. Bir kun qoldirsang, noldan boshlanadi.</Text>
+        </Card>
+      ) : null}
       {w.streak.coins ? (
         <Card style={{ gap: 10 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -148,7 +163,7 @@ function Body({ child, stamp, toast }: { child: CabinetChild; stamp: number; toa
                     {r.stock === 0 ? (
                       <Text style={st.lack}>Tugagan</Text>
                     ) : lack > 0 ? (
-                      <Text style={st.lack}>Yana {num(lack)} coin kerak</Text>
+                      <Text style={st.lack}>Yana {num(lack)} akademik coin</Text>
                     ) : s.canBuy ? (
                       <Button title="Olish" onPress={() => setBuying(r)} />
                     ) : (

@@ -7,6 +7,8 @@ import { Link as RouterLink } from "react-router-dom";
 import { Alert, Box, Button, Chip, IconButton, LinearProgress, Skeleton, Stack, Tab, Tabs, TextField, Tooltip, Typography } from "@mui/material";
 import ChevronLeftRounded from "@mui/icons-material/ChevronLeftRounded";
 import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded";
+import AssignmentOutlined from "@mui/icons-material/AssignmentOutlined";
+import PaidOutlined from "@mui/icons-material/PaidOutlined";
 import HowToRegOutlined from "@mui/icons-material/HowToRegOutlined";
 import MenuBookOutlined from "@mui/icons-material/MenuBookOutlined";
 import ScheduleOutlined from "@mui/icons-material/ScheduleOutlined";
@@ -22,15 +24,14 @@ import { DataTable, ColorDot, formatPhone, hhmm, RELATIONS, scoreTint, SearchFie
 import { EmptyState, NameAvatar, PageHeader, Section, StatCard, StatusPill, uzDate } from "../ui";
 import { tints, tokens } from "../theme";
 import { AttendanceDialog } from "../QuickAttendance";
+import { HomeBoard, HomeData, linkWidgets, useHome, type Widget } from "../HomeBoard";
+import { greeting, Lines, ListCard, Stat } from "../homeParts";
+import { AbsenceBoard } from "./AbsenceBoard";
 import { MonthStepper, monthName, som, thisMonthKey } from "./Finance";
 
 type Subject = { id?: string; name: string; color: string };
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
 const firstName = (n: string) => n.split(/\s+/)[1] || n.split(/\s+/)[0] || n;
-function greeting() {
-  const h = Number(new Date().toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Tashkent" }));
-  return h < 11 ? "Xayrli tong" : h < 17 ? "Xayrli kun" : "Xayrli kech";
-}
 const SubjectLabel = ({ s, extra }: { s: Subject; extra?: string }) => (
   <Stack direction="row" alignItems="center" gap={1} sx={{ minWidth: 0 }}>
     <ColorDot color={s.color} />
@@ -62,106 +63,85 @@ type TodayData = {
   totals: { assignments: number; classes: number; weeklyLessons: number; homerooms: number };
 };
 
-export function TeacherDashboard({ user }: { user: User }) {
+const useToday = (on: string) => useHome<TodayData>(`teacher/today?on=${on}`);
+
+function LessonsStat({ on }: { on: string }) {
+  const t = useToday(on);
+  return <Stat from={t} icon={<ScheduleOutlined />} label={on === todayIso() ? "Bugungi darslar" : "Darslar"} value={t.data?.items.length ?? 0} hint={`Haftasiga ${t.data?.totals.weeklyLessons ?? 0} ta dars`} />;
+}
+function UnmarkedStat({ on }: { on: string }) {
+  const t = useToday(on);
+  const n = (t.data?.items ?? []).filter((i) => i.students && i.attendanceMarked < i.students).length;
+  return <Stat from={t} icon={<HowToRegOutlined />} label="Davomat belgilanmagan" tint={n ? "orange" : "green"} value={n} hint={n ? "Dars boshida belgilang" : "Hammasi belgilangan"} />;
+}
+function DebtStat({ on }: { on: string }) {
+  const t = useToday(on);
+  return <Stat from={t} icon={<EditNoteOutlined />} label="Jurnal qarzi (hafta)" tint={t.data?.debt.length ? "red" : "green"} value={t.data?.debt.length ?? 0} hint="Mavzu yozilmagan o‘tgan darslar" />;
+}
+function ClassesStat({ on }: { on: string }) {
+  const t = useToday(on);
+  return <Stat from={t} icon={<ClassOutlined />} label="Sinflarim" tint="violet" value={t.data?.totals.classes ?? 0} hint={`${t.data?.totals.assignments ?? 0} ta fan biriktirilgan`} to="/portal/darslarim" />;
+}
+function LessonsWidget({ on }: { on: string }) {
   const today = todayIso();
-  const [on, setOn] = useState(today);
   const [attendance, setAttendance] = useState<TodayItem | null>(null);
-  const { data, error, loading, reload } = useLoad<TodayData>(`teacher/today?on=${on}`);
+  const { data, error, loading, reload } = useToday(on);
   const items = data?.items ?? [];
-  const unmarked = items.filter((i) => i.students && i.attendanceMarked < i.students).length;
   const noTopic = items.filter((i) => !i.topic).length;
   const now = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Tashkent" });
   const nowMin = Number(now.slice(0, 2)) * 60 + Number(now.slice(3, 5));
   return (
     <Box>
-      <PageHeader
-        title={`${greeting()}, ${firstName(user.name)}`}
-        description={on === today ? undefined : `${uzDate(on, { weekday: true })} kungi darslar.`}
-        actions={
-          <Stack direction="row" alignItems="center" gap={0.5}>
-            <IconButton aria-label="Oldingi kun" onClick={() => setOn(addDays(on, -1))}><ChevronLeftRounded /></IconButton>
-            <TextField type="date" size="small" value={on} onChange={(e) => e.target.value && setOn(e.target.value)} slotProps={{ htmlInput: { "aria-label": "Sana" } }} sx={{ width: 160 }} />
-            <IconButton aria-label="Keyingi kun" onClick={() => setOn(addDays(on, 1))}><ChevronRightRounded /></IconButton>
-            {on !== today && <Button size="small" onClick={() => setOn(today)}>Bugun</Button>}
-          </Stack>
-        }
-      />
-      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0,1fr))", lg: "repeat(4, minmax(0,1fr))" }, gap: 2, mb: 3 }}>
-        <StatCard icon={<ScheduleOutlined />} label={on === today ? "Bugungi darslar" : "Darslar"} loading={loading} tint="blue" value={items.length} hint={`Haftasiga ${data?.totals.weeklyLessons ?? 0} ta dars`} />
-        <StatCard icon={<HowToRegOutlined />} label="Davomat belgilanmagan" loading={loading} tint={unmarked ? "orange" : "green"} value={unmarked} hint={unmarked ? "Dars boshida belgilang" : "Hammasi belgilangan"} />
-        <StatCard icon={<EditNoteOutlined />} label="Jurnal qarzi (hafta)" loading={loading} tint={data?.debt.length ? "red" : "green"} value={data?.debt.length ?? 0} hint="Mavzu yozilmagan o‘tgan darslar" />
-        <StatCard icon={<ClassOutlined />} label="Sinflarim" loading={loading} tint="violet" value={data?.totals.classes ?? 0} hint={`${data?.totals.assignments ?? 0} ta fan biriktirilgan`} />
-      </Box>
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0,1.6fr) minmax(0,1fr)" }, gap: 3, alignItems: "start" }}>
-        <Section title={on === today ? "Bugungi darslar" : "Darslar"} subtitle={noTopic && items.length ? `${noTopic} ta darsda mavzu hali yozilmagan` : undefined} padded={false}>
-          {loading && !data ? (
-            <Stack gap={1} sx={{ p: 2 }}>{[0, 1, 2].map((i) => <Skeleton key={i} variant="rounded" height={64} />)}</Stack>
-          ) : items.length ? (
-            items.map((i) => {
-              const live = on === today && nowMin >= i.startMinute && nowMin < i.endMinute;
-              const marked = i.students > 0 && i.attendanceMarked >= i.students;
-              return (
-                <Stack
-                  key={i.slotId}
-                  direction={{ xs: "column", sm: "row" }}
-                  gap={{ xs: 1.25, sm: 2 }}
-                  alignItems={{ sm: "center" }}
-                  sx={{ px: 2.5, py: 1.75, borderTop: `1px solid ${tokens.border}`, "&:first-of-type": { borderTop: 0 }, bgcolor: live ? tokens.primarySoft : undefined }}
-                >
-                  <Box sx={{ width: 64, flexShrink: 0 }}>
-                    <Typography fontWeight={700} sx={{ fontVariantNumeric: "tabular-nums" }}>{hhmm(i.startMinute)}</Typography>
-                    <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: "tabular-nums" }}>{hhmm(i.endMinute)}</Typography>
-                  </Box>
-                  <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Stack direction="row" alignItems="center" gap={1}>
-                      <SubjectLabel s={i.subject} extra={`${i.schoolClass}${i.group ? ` · ${i.group}` : ""}`} />
-                      {live && <StatusPill label="Hozir" tint="blue" />}
-                    </Stack>
-                    <Typography variant="body2" color={i.topic ? "text.primary" : "text.secondary"} noWrap>
-                      {i.topic ? `Mavzu: ${i.topic}` : "Mavzu yozilmagan"}
-                    </Typography>
-                    <Stack direction="row" gap={0.75} sx={{ mt: 0.75 }} flexWrap="wrap">
-                      <StatusPill label={`Davomat ${i.attendanceMarked}/${i.students}`} tint={marked ? "green" : i.attendanceMarked ? "orange" : "slate"} />
-                      <StatusPill label={`${i.marks} baho`} tint={i.marks ? "blue" : "slate"} />
-                      {i.homework && <StatusPill label="Uy vazifasi berilgan" tint="violet" />}
-                      {i.room && <StatusPill label={`${i.room}-xona`} tint="slate" />}
-                    </Stack>
-                  </Box>
-                  <Stack direction="row" gap={1} sx={{ flexShrink: 0 }}>
-                    <Button variant={marked ? "outlined" : "contained"} size="small" startIcon={<HowToRegOutlined />} onClick={() => setAttendance(i)} sx={{ minHeight: 40 }}>
-                      Davomat
-                    </Button>
-                    <Button variant="outlined" size="small" startIcon={<MenuBookOutlined />} component={RouterLink} to={`/portal/jurnal/${i.assignmentId}`} sx={{ minHeight: 40 }}>
-                      Jurnal
-                    </Button>
+      <Section title={on === today ? "Bugungi darslar" : "Darslar"} subtitle={noTopic && items.length ? `${noTopic} ta darsda mavzu hali yozilmagan` : undefined} padded={false} sx={{ height: "100%" }}>
+        {error && <Alert severity="error" sx={{ m: 2 }}>{error}</Alert>}
+        {loading && !data ? (
+          <Stack gap={1} sx={{ p: 2 }}>{[0, 1, 2].map((i) => <Skeleton key={i} variant="rounded" height={64} />)}</Stack>
+        ) : items.length ? (
+          items.map((i) => {
+            const live = on === today && nowMin >= i.startMinute && nowMin < i.endMinute;
+            const marked = i.students > 0 && i.attendanceMarked >= i.students;
+            return (
+              <Stack
+                key={i.slotId}
+                direction={{ xs: "column", sm: "row" }}
+                gap={{ xs: 1.25, sm: 2 }}
+                alignItems={{ sm: "center" }}
+                sx={{ px: 2.5, py: 1.75, borderTop: `1px solid ${tokens.border}`, "&:first-of-type": { borderTop: 0 }, bgcolor: live ? tokens.primarySoft : undefined }}
+              >
+                <Box sx={{ width: 64, flexShrink: 0 }}>
+                  <Typography fontWeight={700} sx={{ fontVariantNumeric: "tabular-nums" }}>{hhmm(i.startMinute)}</Typography>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: "tabular-nums" }}>{hhmm(i.endMinute)}</Typography>
+                </Box>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Stack direction="row" alignItems="center" gap={1}>
+                    <SubjectLabel s={i.subject} extra={`${i.schoolClass}${i.group ? ` · ${i.group}` : ""}`} />
+                    {live && <StatusPill label="Hozir" tint="blue" />}
                   </Stack>
+                  <Typography variant="body2" color={i.topic ? "text.primary" : "text.secondary"} noWrap>
+                    {i.topic ? `Mavzu: ${i.topic}` : "Mavzu yozilmagan"}
+                  </Typography>
+                  <Stack direction="row" gap={0.75} sx={{ mt: 0.75 }} flexWrap="wrap">
+                    <StatusPill label={`Davomat ${i.attendanceMarked}/${i.students}`} tint={marked ? "green" : i.attendanceMarked ? "orange" : "slate"} />
+                    <StatusPill label={`${i.marks} baho`} tint={i.marks ? "blue" : "slate"} />
+                    {i.homework && <StatusPill label="Uy vazifasi berilgan" tint="violet" />}
+                    {i.room && <StatusPill label={`${i.room}-xona`} tint="slate" />}
+                  </Stack>
+                </Box>
+                <Stack direction="row" gap={1} sx={{ flexShrink: 0 }}>
+                  <Button variant={marked ? "outlined" : "contained"} size="small" startIcon={<HowToRegOutlined />} onClick={() => setAttendance(i)} sx={{ minHeight: 40 }}>
+                    Davomat
+                  </Button>
+                  <Button variant="outlined" size="small" startIcon={<MenuBookOutlined />} component={RouterLink} to={`/portal/jurnal/${i.assignmentId}`} sx={{ minHeight: 40 }}>
+                    Jurnal
+                  </Button>
                 </Stack>
-              );
-            })
-          ) : (
-            <EmptyState compact title="Bu kunda darsingiz yo‘q" description="Boshqa kunni tanlang yoki dars jadvalini ko‘ring." />
-          )}
-        </Section>
-        <Section title="Jurnal qarzi" subtitle="Shu haftadagi mavzusi yozilmagan darslar">
-          {data?.debt.length ? (
-            <Stack>
-              {data.debt.map((d) => (
-                <Stack key={d.slotId + d.date} direction="row" alignItems="center" gap={1.5} sx={{ py: 1, "& + &": { borderTop: `1px solid ${tokens.border}` } }}>
-                  <Box sx={{ width: 78, flexShrink: 0 }}>
-                    <Typography variant="body2" fontWeight={600}>{uzDate(d.date)}</Typography>
-                    <Typography variant="caption" color="text.secondary">{hhmm(d.startMinute)}</Typography>
-                  </Box>
-                  <Box sx={{ flex: 1, minWidth: 0 }}><SubjectLabel s={d.subject} extra={d.schoolClass} /></Box>
-                  <IconButton aria-label="Jurnalni ochish" component={RouterLink} to={`/portal/jurnal/${d.assignmentId}`}><ArrowForwardRounded /></IconButton>
-                </Stack>
-              ))}
-            </Stack>
-          ) : (
-            <EmptyState compact icon={<TaskAltOutlined />} title={loading ? "Yuklanmoqda…" : "Qarz yo‘q"} description={loading ? undefined : "Bu haftaning barcha darslari to‘ldirilgan."} />
-          )}
-        </Section>
-      </Box>
+              </Stack>
+            );
+          })
+        ) : (
+          <EmptyState compact title="Bu kunda darsingiz yo‘q" description="Boshqa kunni tanlang yoki dars jadvalini ko‘ring." />
+        )}
+      </Section>
       <AttendanceDialog
         open={!!attendance}
         slotId={attendance?.slotId ?? ""}
@@ -177,6 +157,85 @@ export function TeacherDashboard({ user }: { user: User }) {
     </Box>
   );
 }
+function DebtWidget({ on }: { on: string }) {
+  const { data, loading } = useToday(on);
+  return (
+    <Section title="Jurnal qarzi" subtitle="Shu haftadagi mavzusi yozilmagan darslar">
+      {data?.debt.length ? (
+        <Stack>
+          {data.debt.map((d) => (
+            <Stack key={d.slotId + d.date} direction="row" alignItems="center" gap={1.5} sx={{ py: 1, "& + &": { borderTop: `1px solid ${tokens.border}` } }}>
+              <Box sx={{ width: 78, flexShrink: 0 }}>
+                <Typography variant="body2" fontWeight={600}>{uzDate(d.date)}</Typography>
+                <Typography variant="caption" color="text.secondary">{hhmm(d.startMinute)}</Typography>
+              </Box>
+              <Box sx={{ flex: 1, minWidth: 0 }}><SubjectLabel s={d.subject} extra={d.schoolClass} /></Box>
+              <IconButton aria-label="Jurnalni ochish" component={RouterLink} to={`/portal/jurnal/${d.assignmentId}`}><ArrowForwardRounded /></IconButton>
+            </Stack>
+          ))}
+        </Stack>
+      ) : (
+        <EmptyState compact icon={<TaskAltOutlined />} title={loading ? "Yuklanmoqda…" : "Qarz yo‘q"} description={loading ? undefined : "Bu haftaning barcha darslari to‘ldirilgan."} />
+      )}
+    </Section>
+  );
+}
+type Waiting = { id: string; title: string; dueOn: string; assignment: { schoolClass: { name: string }; subject: { name: string } }; counts: { waiting: number } };
+const useTasks = () => useHome<{ items: Waiting[] }>("tasks");
+function AnswersStat() {
+  const t = useTasks();
+  const n = (t.data?.items ?? []).reduce((s, i) => s + i.counts.waiting, 0);
+  return <Stat from={t} icon={<AssignmentOutlined />} label="Tekshirilmagan javoblar" tint={n ? "orange" : "green"} value={n} to="/portal/topshiriqlar" />;
+}
+function AnswersWidget() {
+  const t = useTasks();
+  return <ListCard title="Tekshirish kerak" to="/portal/topshiriqlar" more="Topshiriqlar" from={t} items={t.data?.items.filter((i) => i.counts.waiting).slice(0, 6)} empty="Hammasi tekshirilgan" rowKey={(i) => i.id} row={(i) => <><Lines top={i.title} bottom={`${i.assignment.subject.name} · ${i.assignment.schoolClass.name}`} /><StatusPill label={`${i.counts.waiting} ta javob`} tint="orange" /></>} />;
+}
+function CoinStat() {
+  const c = useHome<{ limit: number; used: number }>("coins/teacher");
+  return <Stat from={c} icon={<PaidOutlined />} label="Shu oy qolgan coin limiti" tint="orange" value={c.data ? Math.max(0, c.data.limit - c.data.used) : 0} hint={`${c.data?.limit ?? 0} tadan`} to="/portal/coin" />;
+}
+function MonthStat() {
+  const w = useHome<WorkData>("teacher/work");
+  return <Stat from={w} icon={<TaskAltOutlined />} label="Shu oy o‘tilgan darslar" tint="teal" value={w.data?.totals.held ?? 0} hint={`Rejada ${w.data?.totals.scheduled ?? 0} ta`} to="/portal/ish-hisobotim" />;
+}
+
+function TeacherBoard({ user }: { user: User }) {
+  const today = todayIso();
+  const [on, setOn] = useState(today);
+  const mine = "Darslarim";
+  const widgets: Widget[] = [
+    { id: "lessons-count", title: "Darslar soni", icon: <ScheduleOutlined />, tint: "blue", group: mine, size: "s", node: <LessonsStat on={on} /> },
+    { id: "unmarked", title: "Davomat belgilanmagan", icon: <HowToRegOutlined />, tint: "orange", group: mine, size: "s", node: <UnmarkedStat on={on} /> },
+    { id: "journal-debt", title: "Jurnal qarzi soni", icon: <EditNoteOutlined />, tint: "red", group: mine, size: "s", node: <DebtStat on={on} /> },
+    { id: "my-classes", title: "Sinflarim", icon: <ClassOutlined />, tint: "violet", group: mine, size: "s", node: <ClassesStat on={on} /> },
+    { id: "answers", title: "Tekshirilmagan javoblar", icon: <AssignmentOutlined />, tint: "orange", group: mine, size: "s", node: <AnswersStat /> },
+    { id: "month-lessons", title: "Shu oy o‘tilgan darslar", icon: <TaskAltOutlined />, tint: "teal", group: mine, size: "s", node: <MonthStat /> },
+    { id: "coin-limit", title: "Qolgan coin limiti", icon: <PaidOutlined />, tint: "orange", group: mine, size: "s", node: <CoinStat /> },
+    { id: "lessons", title: "Bugungi darslar", icon: <ScheduleOutlined />, tint: "blue", group: mine, size: "l", node: <LessonsWidget on={on} /> },
+    { id: "journal-debt-list", title: "Jurnal qarzi", icon: <EditNoteOutlined />, tint: "red", group: mine, size: "m", node: <DebtWidget on={on} /> },
+    { id: "answers-list", title: "Tekshirish kerak", icon: <AssignmentOutlined />, tint: "orange", group: mine, size: "m", node: <AnswersWidget /> },
+    { id: "absence-board", title: "Darslarimga kelmaganlar", icon: <HowToRegOutlined />, tint: "red", group: mine, size: "l", node: <AbsenceBoard /> },
+    ...linkWidgets(user),
+  ];
+  return (
+    <HomeBoard
+      user={user}
+      title={`${greeting()}, ${firstName(user.name)}`}
+      actions={
+        <Stack direction="row" alignItems="center" gap={0.5}>
+          <IconButton aria-label="Oldingi kun" onClick={() => setOn(addDays(on, -1))}><ChevronLeftRounded /></IconButton>
+          <TextField type="date" size="small" value={on} onChange={(e) => e.target.value && setOn(e.target.value)} slotProps={{ htmlInput: { "aria-label": "Sana" } }} sx={{ width: 160 }} />
+          <IconButton aria-label="Keyingi kun" onClick={() => setOn(addDays(on, 1))}><ChevronRightRounded /></IconButton>
+          {on !== today && <Button size="small" onClick={() => setOn(today)}>Bugun</Button>}
+        </Stack>
+      }
+      widgets={widgets}
+      defaults={["lessons-count", "unmarked", "journal-debt", "my-classes", "lessons", "journal-debt-list", "answers-list"]}
+    />
+  );
+}
+export const TeacherDashboard = ({ user }: { user: User }) => <HomeData><TeacherBoard user={user} /></HomeData>;
 
 /* ───────────── my lessons ───────────── */
 type AssignmentCard = {

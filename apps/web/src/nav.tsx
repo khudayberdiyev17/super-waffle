@@ -24,6 +24,7 @@ import PeopleOutlineRounded from "@mui/icons-material/PeopleOutlineRounded";
 import AccountBalanceWalletOutlined from "@mui/icons-material/AccountBalanceWalletOutlined";
 import GradingOutlined from "@mui/icons-material/GradingOutlined";
 import SportsEsportsOutlined from "@mui/icons-material/SportsEsportsOutlined";
+import GavelRounded from "@mui/icons-material/GavelRounded";
 import PaidOutlined from "@mui/icons-material/PaidOutlined";
 
 export type NavLeaf = { label: string; to: string; soon?: boolean; group?: string };
@@ -195,6 +196,7 @@ export const teacherNav: NavItem[] = [
 
 /** Hisobchi: money pages plus the contracts list (which lives under O‘quv for admins). */
 export const financeNav: NavItem[] = [
+  { label: "Bosh sahifa", icon: <DashboardOutlined />, to: "/portal" },
   { ...moliya, children: moliya.children?.map((c) => ({ ...c })) },
   { label: "Shartnomalar", icon: <DescriptionOutlined />, to: p("oquv/shartnomalar") },
 ];
@@ -204,6 +206,7 @@ export const studentNav: NavItem[] = [
   { label: "Bosh sahifa", icon: <DashboardOutlined />, to: "/portal" },
   { label: "Kundalik", icon: <MenuBookOutlined />, to: p("kundalik") },
   { label: "Coinlar va sovg‘alar", icon: <PaidOutlined />, to: p("coin") },
+  { label: "NIS auksion", icon: <GavelRounded />, to: p("auksion") },
   { label: "Baholar", icon: <StarOutlineRounded />, to: p("baholar") },
   { label: "Topshiriqlar", icon: <AssignmentOutlined />, to: p("topshiriqlar") },
   { label: "Tabel", icon: <DescriptionOutlined />, to: p("tabel") },
@@ -213,7 +216,7 @@ export const studentNav: NavItem[] = [
   { label: "O‘qituvchilar", icon: <PeopleOutlineRounded />, to: p("oqituvchilar") },
 ];
 /** Only pupils play. */
-const pupilNav: NavItem[] = [...studentNav.slice(0, 3), { label: "NIS GAME", icon: <SportsEsportsOutlined />, to: p("oyin") }, ...studentNav.slice(3)];
+const pupilNav: NavItem[] = [...studentNav.slice(0, 4), { label: "NIS GAME", icon: <SportsEsportsOutlined />, to: p("oyin") }, ...studentNav.slice(4)];
 export const parentNav: NavItem[] = [...studentNav, { label: "To‘lovlar", icon: <AccountBalanceWalletOutlined />, to: p("tolovlar") }];
 
 /** Permission each administrator page needs (paths under /portal/). Pages not listed are hidden from role-limited staff. */

@@ -40,7 +40,7 @@ export function FamilyScreen({
   const bar = (
     <AppBar
       title={title}
-      right={fam.coins == null ? undefined : <CoinChip balance={fam.coins} />}
+      right={fam.coins == null ? undefined : <CoinChip academic={fam.coins.academic} system={fam.coins.system} />}
       subtitle={fam.child ? (fam.parent ? fam.child.fullName : fam.child.schoolClass ? `${fam.child.schoolClass.name}-sinf` : undefined) : undefined}
       actions={[...actions, ...(many ? [{ icon: "people" as const, label: "Farzandni tanlash", onPress: () => setSwitching(true) }] : [])]}
     />

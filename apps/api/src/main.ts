@@ -35,6 +35,8 @@ import { current } from "./auth";
 import { allowed } from "./permissions";
 import { WeatherController } from "./weather";
 import { CoinsController, startCoins } from "./coins";
+import { AuctionController } from "./auction";
+import { HomeController } from "./home";
 import { GameBattleController, GameController, GameRulesController } from "./game";
 @Module({
   controllers: [
@@ -71,8 +73,10 @@ import { GameBattleController, GameController, GameRulesController } from "./gam
     AttendanceController,
     WeatherController,
     CoinsController,
+    AuctionController,
     GameController, GameBattleController,
     GameRulesController,
+    HomeController,
   ],
 })
 class AppModule {}
@@ -129,11 +133,11 @@ async function main() {
     next();
   });
   // Role-bound administrators may only reach the API routes their staff role grants (deny by default).
-  // Sign-in routes stay open; other accounts are checked by each controller as before.
+  // Sign-in routes and the own home page layout stay open; other accounts are checked by each controller as before.
   app.use(async (req: Request, res: Response, next: (e?: unknown) => void) => {
     // Express matches routes case-insensitively, so compare the lower-cased path.
     const path = req.path.toLowerCase();
-    if (!path.startsWith("/api/") || /^\/api\/(auth\/|health\/?$|weather\/?$)/.test(path)) return next();
+    if (!path.startsWith("/api/") || /^\/api\/(auth\/|health\/?$|weather\/?$|home\/?$)/.test(path)) return next();
     let u;
     try {
       u = await current(req);

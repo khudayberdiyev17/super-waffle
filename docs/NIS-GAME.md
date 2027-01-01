@@ -37,19 +37,32 @@ shields, leagues and monthly seasons (stage 3).
 - An attack does not ruin a building. Defences are "tired" and recover, so the picture is a contest and
   not destruction.
 
-## Two currencies
+## Coins and gold
 
-| | School coin | Game gold |
-| --- | --- | --- |
-| Earned by | marks, attendance, conduct, tuition on time, teachers | buildings in the game, attacks |
-| Spent on | gifts, or donated to the game | building, upgrades, walls |
-| Can be lost in an attack | never | part of what is unprotected |
+| | Academic coin (gold, N) | System coin (teal, T) | Game gold |
+| --- | --- | --- | --- |
+| Earned by | marks, attendance, conduct, tuition on time, teachers | opening the app every day, the game, the administrator | buildings in the game, attacks |
+| Spent on | gifts, NIS auction | the game; at most 20% of an auction bid | building, upgrades, walls |
+| Can be lost in an attack | never | never | part of what is unprotected |
 
-- School coin to game gold: any time, one way.
-- Game gold to school coin: once a month, 5% of what was collected in the previous month, at the same exchange
+- Both kinds are rows of `CoinEntry` and differ by `kind`. There is no exchange between them.
+- A visit is the first request of a pupil's own account that day: 1 coin, and 5 more on every 7th day in a row.
+  A missed day starts the count again. The administrator sets these numbers and the auction share in Gemifikatsiya.
+- Coins earned before the split stayed academic; only coins that had come from the game became system coins.
+- System coin to game gold: any time, one way.
+- Game gold to system coin: once a month, 5% of what was collected in the previous month, at the same exchange
   rate and with a fixed cap set by the administrator. The cap matters more than the percentage: production grows with base level, and
   without a cap playing would pay better than studying.
-- The strongest upgrades need school coins, so good study makes a stronger base than long play.
+- The strongest upgrades need system coins, so steady daily visits matter more than long play.
+
+## NIS auction
+
+- The administrator opens a lot (Coin > Gemifikatsiya > NIS auksion) with a starting price, a step and start and end
+  times. Pupils bid in the dashboard or the mobile app; parents only watch.
+- A bid takes the coins at once. A higher bid returns them in the same transaction, so at the end only the winner
+  has paid. A bid in the last 30 seconds moves the end to 30 seconds later.
+- "Katta ekran" opens `/ekran/auksion/<id>` for the monitor in the hall. It needs an administrator's session.
+- Cancelling an open or sold lot returns the leader's coins. A handed-over gift cannot be cancelled.
 
 ## Psychology
 

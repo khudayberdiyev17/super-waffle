@@ -21,7 +21,7 @@ export function CabinetGamePage() {
     <Paper variant="outlined" sx={{ p: { xs: 3, sm: 5 }, bgcolor: "#0E7C86", color: "#fff", textAlign: "center" }}>
       <SportsEsportsOutlined sx={{ fontSize: 64, color: "#FFD75E" }} />
       <Typography component="h1" sx={{ fontFamily: tokens.heading, fontWeight: 800, fontSize: "2rem" }}>NIS GAME</Typography>
-      <Typography sx={{ maxWidth: 460, mx: "auto", my: 2 }}>Qal’angni qur, konlardan oltin yig‘, devor bilan o‘ra. Maktabda olgan coinlaring o‘yinda oltinga aylanadi. Dars vaqtida va kechasi o‘yin yopiq.</Typography>
+      <Typography sx={{ maxWidth: 460, mx: "auto", my: 2 }}>Qal’angni qur, konlardan oltin yig‘, devor bilan o‘ra. Tizim coinlaring o‘yinda oltinga aylanadi. Dars vaqtida va kechasi o‘yin yopiq.</Typography>
       {error && <Alert severity="error" sx={{ mb: 2, textAlign: "left" }}>{error}</Alert>}
       <Button size="large" variant="contained" color="secondary" disabled={busy} onClick={() => void run(async () => window.location.assign((await post("game/ticket", {})).path))}>O‘ynash</Button>
     </Paper>
@@ -39,7 +39,7 @@ const STATE = { active: { label: "Faol", tint: "green" }, idle: { label: "Faol e
 type StateKey = keyof typeof STATE;
 const SORTS: Record<string, { label: string; by: (a: Player, b: Player) => number }> = {
   best: { label: "Eng zo‘rlar", by: () => 0 },
-  coins: { label: "Coini ko‘plar", by: (a, b) => b.coins - a.coins },
+  coins: { label: "Tizim coini ko‘plar", by: (a, b) => b.coins - a.coins },
   gold: { label: "Oltini ko‘plar", by: (a, b) => b.gold - a.gold },
   seen: { label: "Oxirgi kirganlar", by: (a, b) => (b.seenAt ?? "").localeCompare(a.seenAt ?? "") },
   idle: { label: "Ko‘pdan beri kirmaganlar", by: (a, b) => Number(b.started) - Number(a.started) || (a.seenAt ?? "").localeCompare(b.seenAt ?? "") },
@@ -103,7 +103,7 @@ function Players() {
         columns={[
           { key: "n", label: "O‘rin", width: 64, render: (p) => <b>{place.get(p.id) ?? "—"}</b> },
           { key: "s", label: "O‘quvchi", render: (p) => <><Typography fontWeight={600}>{p.fullName}</Typography><Typography variant="caption" color="text.secondary">{[p.className, p.nick].filter(Boolean).join(" · ")}</Typography></> },
-          { key: "c", label: "Coin", align: "right", render: (p) => <Coins value={p.coins} /> },
+          { key: "c", label: "Tizim coin", align: "right", render: (p) => <Coins kind="SYSTEM" value={p.coins} /> },
           { key: "g", label: "Oltin", align: "right", sx: { whiteSpace: "nowrap" }, render: (p) => (p.started ? num(p.gold) : "—") },
           { key: "k", label: "Qal’a", align: "right", sx: { whiteSpace: "nowrap" }, render: (p) => (p.started ? `${p.castle}-daraja` : "—") },
           { key: "t", label: "Kubok", align: "right", render: (p) => (p.started ? <>{num(p.trophies)}<Typography variant="caption" color="text.secondary" display="block">{p.league}</Typography></> : "—") },
@@ -296,7 +296,7 @@ function RulesForm({ data, manage, onSaved }: { data: Info; manage: boolean; onS
         </Section>
         <Section title="Coin va hujumlar">
           <Box sx={grid}>
-            {number("goldPerCoin", "1 coin narxi", "oltin", "O‘yindagi oltinga almashish kursi")}
+            {number("goldPerCoin", "1 tizim coin narxi", "oltin", "O‘yindagi oltinga almashish kursi")}
             {number("monthlyCap", "O‘yindan qaytadigan coin", "oyiga", "Oylik oltinning 5 foizi, ko‘pi bilan shuncha")}
             {number("dailyAttacks", "Kuniga hujum", "marta", "0 bo‘lsa, hujum yopiq")}
             {number("seasonPrize", "Oylik turnir: 1-o‘rin", "coin", "2-o‘rin 70%, 3-o‘rin 50%. Ligalar: Kumush 10%, Oltin 25%, Olmos 50%")}

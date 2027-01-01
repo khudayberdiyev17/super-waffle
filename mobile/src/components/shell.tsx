@@ -34,6 +34,7 @@ export const SECTIONS: Section[] = [
 export const FAMILY_SECTIONS: Section[] = [
   { href: "/family", label: "Asosiy", icon: "home" },
   { href: "/family/coins", label: "Coinlar va sovg'alar", icon: "gift" },
+  { href: "/family/auction", label: "NIS auksion", icon: "hammer" },
   { href: "/family/game", label: "NIS GAME", icon: "game-controller", only: "STUDENT" },
   { href: "/family/diary", label: "Kundalik", icon: "book" },
   { href: "/family/marks", label: "Baholar", icon: "star" },

@@ -1,19 +1,19 @@
 /**
  * Coins: the administrator's Gemifikatsiya page (gifts, orders, pupils, rules), the teacher's
- * "give coins" page, and the pupil's wallet with the gift shop.
+ * "give coins" page, and the pupil's wallet with the gift shop. The auction is in Auction.tsx.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { Link as RouterLink, useLocation } from "react-router-dom";
-import { Alert, Box, Button, ButtonBase, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, InputAdornment, LinearProgress, Pagination, Paper, Skeleton, Stack, Switch, Tab, Tabs, TextField, Tooltip, Typography } from "@mui/material";
+import { Alert, Box, Button, ButtonBase, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, InputAdornment, LinearProgress, MenuItem, Pagination, Paper, Skeleton, Stack, Switch, Tab, Tabs, TextField, Tooltip, Typography } from "@mui/material";
 import AddRounded from "@mui/icons-material/AddRounded";
 import AddPhotoAlternateOutlined from "@mui/icons-material/AddPhotoAlternateOutlined";
 import CardGiftcardOutlined from "@mui/icons-material/CardGiftcardOutlined";
 import EditOutlined from "@mui/icons-material/EditOutlined";
 import EmojiEventsOutlined from "@mui/icons-material/EmojiEventsOutlined";
 import EventAvailableOutlined from "@mui/icons-material/EventAvailableOutlined";
+import GavelRounded from "@mui/icons-material/GavelRounded";
 import LocalFireDepartmentOutlined from "@mui/icons-material/LocalFireDepartmentOutlined";
 import PersonOutlineRounded from "@mui/icons-material/PersonOutlineRounded";
-import SavingsOutlined from "@mui/icons-material/SavingsOutlined";
 import ShoppingBagOutlined from "@mui/icons-material/ShoppingBagOutlined";
 import StarOutlineRounded from "@mui/icons-material/StarOutlineRounded";
 import ThumbUpOutlined from "@mui/icons-material/ThumbUpOutlined";
@@ -24,12 +24,26 @@ import { DataTable, FormDialog, SearchField, todayIso, useAction, useDebounced, 
 import { EmptyState, IconTile, PageHeader, Section, StatCard, StatusPill, uzDate, uzDateTime } from "../ui";
 import { tokens, type Tint } from "../theme";
 import { useCabinet } from "./Cabinet";
+import { Auctions } from "./Auction";
 
 /* ───────────── shared ───────────── */
 const nf = new Intl.NumberFormat("ru-RU");
-const num = (n: number) => nf.format(n).replace(/\u00a0/g, " ");
+export const num = (n: number) => nf.format(n).replace(/\u00a0/g, " ");
 
-export function CoinIcon({ size = 20 }: { size?: number }) {
+export type CoinKind = "ACADEMIC" | "SYSTEM";
+export const KINDS: Record<CoinKind, string> = { ACADEMIC: "Akademik", SYSTEM: "Tizim" };
+
+/** Academic coins are gold with an N, system coins teal with a T, so the two differ without colour too. */
+export function CoinIcon({ size = 20, kind = "ACADEMIC" }: { size?: number; kind?: CoinKind }) {
+  if (kind === "SYSTEM")
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden style={{ flexShrink: 0, display: "block" }}>
+        <circle cx="12" cy="12" r="11" fill="#115E59" />
+        <circle cx="12" cy="11.4" r="10" fill="#2DD4BF" />
+        <circle cx="12" cy="11.4" r="7.4" fill="#0F766E" />
+        <path d="M8.3 7.8h7.400v1.800h-2.750v5.600h-1.900V9.600H8.300z" fill="#F0FDFA" />
+      </svg>
+    );
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden style={{ flexShrink: 0, display: "block" }}>
       <circle cx="12" cy="12" r="11" fill="#D97706" />
@@ -41,9 +55,9 @@ export function CoinIcon({ size = 20 }: { size?: number }) {
 }
 /** 5 is already the highest mark; 9 of 10 and 86 of 100 are not. */
 const fromMark = (n: number) => (n === 5 ? "5" : `${n}+`);
-export const Coins = ({ value, sign, strike, size = 18 }: { value: number; sign?: boolean; strike?: boolean; size?: number }) => (
+export const Coins = ({ value, sign, strike, size = 18, kind }: { value: number; sign?: boolean; strike?: boolean; size?: number; kind?: CoinKind }) => (
   <Stack direction="row" component="span" alignItems="center" gap={0.6} sx={{ display: "inline-flex", fontWeight: 700, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", color: strike ? tokens.muted : sign ? (value < 0 ? tokens.danger : tokens.success) : "inherit", textDecoration: strike ? "line-through" : "none" }}>
-    <CoinIcon size={size} />
+    <CoinIcon size={size} kind={kind} />
     {sign && value > 0 ? "+" : value < 0 ? "−" : ""}
     {num(Math.abs(value))}
   </Stack>
@@ -57,20 +71,22 @@ const SOURCES: Record<string, { label: string; icon: ReactNode; tint: Tint }> = 
   TEACHER: { label: "Rag‘bat", icon: <PersonOutlineRounded />, tint: "violet" },
   SPEND: { label: "Sarflandi", icon: <CardGiftcardOutlined />, tint: "slate" },
   GAME: { label: "O‘yindan", icon: <EmojiEventsOutlined />, tint: "orange" },
+  VISIT: { label: "Har kungi kirish", icon: <EventAvailableOutlined />, tint: "teal" },
+  VISIT_STREAK: { label: "Kirish seriyasi", icon: <LocalFireDepartmentOutlined />, tint: "orange" },
 };
 const ORDER: Record<string, { label: string; tint: Tint }> = {
   PENDING: { label: "Kutilmoqda", tint: "orange" },
   GIVEN: { label: "Berildi", tint: "green" },
   CANCELLED: { label: "Bekor qilindi", tint: "slate" },
 };
-type Entry = { id: string; source: string; amount: number; reason: string; onDate: string; createdAt: string; voidedAt: string | null; voidReason: string; givenBy?: string | null };
+type Entry = { id: string; kind: CoinKind; source: string; amount: number; reason: string; onDate: string; createdAt: string; voidedAt: string | null; voidReason: string; givenBy?: string | null };
 type Reward = { id: string; name: string; description: string; price: number; stock: number | null; active: boolean; imageId: string | null };
 
 /** Lets the top bar refresh its number after a purchase. */
 const CHANGED = "edunis:coins";
-const coinsChanged = () => window.dispatchEvent(new Event(CHANGED));
+export const coinsChanged = () => window.dispatchEvent(new Event(CHANGED));
 
-function GiftImage({ id, name, height = 150 }: { id: string | null; name: string; height?: number }) {
+export function GiftImage({ id, name, height = 150 }: { id: string | null; name: string; height?: number }) {
   if (id) return <Box component="img" src={`/api/coins/image/${id}`} alt={name} loading="lazy" sx={{ width: "100%", height, objectFit: "cover", display: "block", bgcolor: tokens.surface }} />;
   return (
     <Box aria-hidden sx={{ height, display: "grid", placeItems: "center", bgcolor: "#FFF7E6", color: "#D97706", "& svg": { fontSize: Math.min(56, height * 0.5) } }}>
@@ -92,7 +108,7 @@ function EntryRow({ e, action }: { e: Entry; action?: ReactNode }) {
         </Typography>
         {e.voidedAt && <Typography variant="caption" color="text.secondary">Bekor qilingan: {e.voidReason}</Typography>}
       </Box>
-      <Coins value={e.amount} sign strike={!!e.voidedAt} />
+      <Coins kind={e.kind} value={e.amount} sign strike={!!e.voidedAt} />
       {action}
     </Stack>
   );
@@ -101,13 +117,13 @@ function EntryRow({ e, action }: { e: Entry; action?: ReactNode }) {
 /* ───────────── top bar chip (pupil) ───────────── */
 export function CoinChip() {
   const { pathname } = useLocation();
-  const [balance, setBalance] = useState<number | null>(null);
+  const [balance, setBalance] = useState<{ academic: number; system: number } | null>(null);
   useEffect(() => {
     let live = true;
     const load = async () => {
       try {
         const id = (await api("cabinet/children")).items[0]?.id;
-        const b = id ? (await api(`coins/balance/${id}`)).balance : null;
+        const b = id ? await api(`coins/balance/${id}`) : null;
         if (live) setBalance(b);
       } catch {
         /* The chip is only a shortcut; the page itself reports errors. */
@@ -123,18 +139,19 @@ export function CoinChip() {
   if (balance === null) return null;
   return (
     <Tooltip title="Coinlarim: nima uchun olganimni ko‘rish">
-      <ButtonBase component={RouterLink} to="/portal/coin" aria-label={`Coinlarim: ${balance}`} sx={{ px: 1.25, height: 36, borderRadius: 999, border: "1px solid #FCD34D", bgcolor: "#FFFBEB", color: "#92400E", fontSize: "0.95rem", "&:hover": { bgcolor: "#FEF3C7" }, "&.Mui-focusVisible": { outline: `2px solid ${tokens.primary}` } }}>
-        <Coins value={balance} size={22} />
+      <ButtonBase component={RouterLink} to="/portal/coin" aria-label={`Coinlarim: akademik ${balance.academic}, tizim ${balance.system}`} sx={{ px: 1.25, gap: 1.25, height: 36, borderRadius: 999, border: "1px solid #FCD34D", bgcolor: "#FFFBEB", color: "#92400E", fontSize: "0.95rem", "&:hover": { bgcolor: "#FEF3C7" }, "&.Mui-focusVisible": { outline: `2px solid ${tokens.primary}` } }}>
+        <Coins value={balance.academic} size={22} />
+        <Coins kind="SYSTEM" value={balance.system} size={22} />
       </ButtonBase>
     </Tooltip>
   );
 }
 
 /* ───────────── administrator: Gemifikatsiya ───────────── */
-const RULE_FIELDS = ["mark", "marksPerDay", "streak", "streakDays", "conduct", "conductPerDay", "payment", "teacherMonthly", "teacherMax"] as const;
+const RULE_FIELDS = ["mark", "marksPerDay", "streak", "streakDays", "conduct", "conductPerDay", "payment", "teacherMonthly", "teacherMax", "visit", "visitStreak", "visitDays", "auctionShare"] as const;
 type RuleKey = (typeof RULE_FIELDS)[number];
 type Rules = Record<RuleKey, number> & { startsOn: string };
-type Overview = { earned: number; spent: number; sources: Record<string, number>; pending: number; topMark: number; rules: Rules; limits: Record<RuleKey, { min: number; max: number }> };
+type Overview = { earned: number; spent: number; academic: number; system: number; pending: number; topMark: number; rules: Rules; limits: Record<RuleKey, { min: number; max: number }> };
 
 export function GamificationPage({ user }: { user: User }) {
   const [tab, setTab] = useState("rewards");
@@ -145,19 +162,21 @@ export function GamificationPage({ user }: { user: User }) {
       <PageHeader title="Gemifikatsiya" />
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0,1fr))", lg: "repeat(4, minmax(0,1fr))" }, gap: 2, mb: 3 }}>
-        <StatCard icon={<EmojiEventsOutlined />} label="Jami berilgan coin" tint="orange" loading={loading && !data} value={num(data?.earned ?? 0)} />
+        <StatCard icon={<CoinIcon size={24} />} label="O‘quvchilardagi akademik coin" tint="orange" loading={loading && !data} value={num(data?.academic ?? 0)} />
+        <StatCard icon={<CoinIcon size={24} kind="SYSTEM" />} label="O‘quvchilardagi tizim coin" tint="teal" loading={loading && !data} value={num(data?.system ?? 0)} />
         <StatCard icon={<ShoppingBagOutlined />} label="Sarflangan coin" tint="blue" loading={loading && !data} value={num(data?.spent ?? 0)} />
-        <StatCard icon={<SavingsOutlined />} label="O‘quvchilar qo‘lida" tint="green" loading={loading && !data} value={num((data?.earned ?? 0) - (data?.spent ?? 0))} />
         <StatCard icon={<CardGiftcardOutlined />} label="Berilishi kerak bo‘lgan sovg‘a" tint={data?.pending ? "red" : "slate"} loading={loading && !data} value={data?.pending ?? 0} onClick={() => setTab("orders")} />
       </Box>
       <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" allowScrollButtonsMobile sx={{ mb: 2.5 }}>
         <Tab value="rewards" label="Sovg‘alar" />
         <Tab value="orders" label={data?.pending ? `Buyurtmalar (${data.pending})` : "Buyurtmalar"} />
+        <Tab value="auction" label="NIS auksion" />
         <Tab value="students" label="O‘quvchilar" />
         <Tab value="rules" label="Coin qoidalari" />
       </Tabs>
       {tab === "rewards" && <Rewards manage={manage} />}
       {tab === "orders" && <Orders manage={manage} onChanged={() => void reload()} />}
+      {tab === "auction" && <Auctions manage={manage} onChanged={() => void reload()} />}
       {tab === "students" && <Students manage={manage} onChanged={() => void reload()} />}
       {tab === "rules" && data && <RulesForm key={JSON.stringify(data.rules)} data={data} manage={manage} onSaved={() => void reload()} />}
     </Box>
@@ -228,11 +247,10 @@ async function shrink(file: File): Promise<Blob> {
   }
 }
 
-function RewardDialog({ reward, onClose, onDone }: { reward: Reward | null; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ name: reward?.name ?? "", description: reward?.description ?? "", price: String(reward?.price ?? ""), stock: reward?.stock == null ? "" : String(reward.stock), active: reward?.active ?? true });
+/** Picture field of a gift or an auction lot: shows the choice, and upload() returns the id to save. */
+export function useGiftPicture(initial: string | null, name: string, busy: boolean, setError: (e: string) => void) {
   const [image, setImage] = useState<{ blob: Blob; url: string } | null>(null);
-  const [imageId, setImageId] = useState(reward?.imageId ?? null);
-  const { busy, error, setError, run } = useAction();
+  const [imageId, setImageId] = useState(initial);
   useEffect(() => () => void (image && URL.revokeObjectURL(image.url)), [image]);
   const pick = async (file?: File) => {
     if (!file) return;
@@ -244,20 +262,11 @@ function RewardDialog({ reward, onClose, onDone }: { reward: Reward | null; onCl
       setError((e as Error).message);
     }
   };
-  const save = () =>
-    run(async () => {
-      let id = imageId;
-      if (image) {
-        id = (await api("files", { method: "POST", headers: { "Content-Type": "application/octet-stream", "x-file-name": "sovga.jpg" }, body: image.blob })).id;
-      }
-      await post(reward ? `coins/admin/rewards/${reward.id}` : "coins/admin/rewards", { name: f.name, description: f.description, price: Number(f.price), stock: f.stock === "" ? null : Number(f.stock), active: f.active, imageId: id });
-      onDone();
-    }, "Sovg‘a saqlandi");
-  const digits = (v: string) => v.replace(/\D/g, "").slice(0, 7);
-  return (
-    <FormDialog open title={reward ? "Sovg‘ani tahrirlash" : "Yangi sovg‘a"} onClose={onClose} onSubmit={save} busy={busy} error={error}>
+  const upload = async (): Promise<string | null> => (image ? (await api("files", { method: "POST", headers: { "Content-Type": "application/octet-stream", "x-file-name": "sovga.jpg" }, body: image.blob })).id : imageId);
+  const node = (
+    <>
       <Box sx={{ borderRadius: 2, overflow: "hidden", border: `1px solid ${tokens.border}` }}>
-        {image ? <Box component="img" src={image.url} alt="Tanlangan rasm" sx={{ width: "100%", height: 200, objectFit: "cover", display: "block" }} /> : <GiftImage id={imageId} name={f.name || "Sovg‘a"} height={200} />}
+        {image ? <Box component="img" src={image.url} alt="Tanlangan rasm" sx={{ width: "100%", height: 200, objectFit: "cover", display: "block" }} /> : <GiftImage id={imageId} name={name} height={200} />}
       </Box>
       <Stack direction="row" gap={1}>
         <Button component="label" variant="outlined" startIcon={<AddPhotoAlternateOutlined />} disabled={busy}>
@@ -266,6 +275,25 @@ function RewardDialog({ reward, onClose, onDone }: { reward: Reward | null; onCl
         </Button>
         {(image || imageId) && <Button color="inherit" disabled={busy} onClick={() => { setImage(null); setImageId(null); }}>Olib tashlash</Button>}
       </Stack>
+    </>
+  );
+  return { node, upload };
+}
+
+function RewardDialog({ reward, onClose, onDone }: { reward: Reward | null; onClose: () => void; onDone: () => void }) {
+  const [f, setF] = useState({ name: reward?.name ?? "", description: reward?.description ?? "", price: String(reward?.price ?? ""), stock: reward?.stock == null ? "" : String(reward.stock), active: reward?.active ?? true });
+  const { busy, error, setError, run } = useAction();
+  const picture = useGiftPicture(reward?.imageId ?? null, f.name || "Sovg‘a", busy, setError);
+  const save = () =>
+    run(async () => {
+      const id = await picture.upload();
+      await post(reward ? `coins/admin/rewards/${reward.id}` : "coins/admin/rewards", { name: f.name, description: f.description, price: Number(f.price), stock: f.stock === "" ? null : Number(f.stock), active: f.active, imageId: id });
+      onDone();
+    }, "Sovg‘a saqlandi");
+  const digits = (v: string) => v.replace(/\D/g, "").slice(0, 7);
+  return (
+    <FormDialog open title={reward ? "Sovg‘ani tahrirlash" : "Yangi sovg‘a"} onClose={onClose} onSubmit={save} busy={busy} error={error}>
+      {picture.node}
       <TextField label="Sovg‘a nomi" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required slotProps={{ htmlInput: { maxLength: 80 } }} />
       <TextField label="Izoh (ixtiyoriy)" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} slotProps={{ htmlInput: { maxLength: 400 } }} />
       <Stack direction={{ xs: "column", sm: "row" }} gap={2}>
@@ -315,7 +343,7 @@ function Orders({ manage, onChanged }: { manage: boolean; onChanged: () => void 
   );
 }
 
-function ReasonDialog({ title, hint, onClose, onSubmit }: { title: string; hint: string; onClose: () => void; onSubmit: (reason: string) => Promise<void> }) {
+export function ReasonDialog({ title, hint, onClose, onSubmit }: { title: string; hint: string; onClose: () => void; onSubmit: (reason: string) => Promise<void> }) {
   const [reason, setReason] = useState("");
   const { busy, error, run } = useAction();
   return (
@@ -325,7 +353,7 @@ function ReasonDialog({ title, hint, onClose, onSubmit }: { title: string; hint:
   );
 }
 
-type StudentRow = { id: string; code: string; fullName: string; className: string | null; earned: number; spent: number; balance: number };
+type StudentRow = { id: string; code: string; fullName: string; className: string | null; earned: number; spent: number; academic: number; system: number };
 function Students({ manage, onChanged }: { manage: boolean; onChanged: () => void }) {
   const [q, setQ] = useState(""),
     [page, setPage] = useState(1),
@@ -342,7 +370,8 @@ function Students({ manage, onChanged }: { manage: boolean; onChanged: () => voi
           { key: "c", label: "Sinf", render: (s) => s.className ?? "—" },
           { key: "e", label: "Yig‘gan", align: "right", render: (s) => num(s.earned) },
           { key: "sp", label: "Sarflagan", align: "right", render: (s) => num(s.spent) },
-          { key: "b", label: "Qoldiq", align: "right", render: (s) => <Coins value={s.balance} /> },
+          { key: "b", label: "Akademik", align: "right", render: (s) => <Coins value={s.academic} /> },
+          { key: "sy", label: "Tizim", align: "right", render: (s) => <Coins kind="SYSTEM" value={s.system} /> },
           { key: "a", label: "", align: "right", render: (s) => <Button size="small" onClick={() => setOpen(s.id)}>Tarixi</Button> },
         ]}
         rows={data?.items} rowKey={(s) => s.id} loading={loading} error={error} page={page} total={data?.total} onPage={setPage} minWidth={640} empty="O‘quvchi topilmadi"
@@ -353,21 +382,22 @@ function Students({ manage, onChanged }: { manage: boolean; onChanged: () => voi
 }
 
 function StudentDialog({ id, manage, onClose, onChanged }: { id: string; manage: boolean; onClose: () => void; onChanged: () => void }) {
-  const { data, error, reload } = useLoad<{ student: StudentRow; balance: number; items: Entry[] }>(`coins/admin/students/${id}`);
+  const { data, error, reload } = useLoad<{ student: StudentRow; academic: number; system: number; items: Entry[] }>(`coins/admin/students/${id}`);
   const [voiding, setVoiding] = useState<Entry | null>(null);
-  const [give, setGive] = useState({ amount: "", reason: "" });
+  const [give, setGive] = useState<{ amount: string; reason: string; kind: CoinKind }>({ amount: "", reason: "", kind: "ACADEMIC" });
   const { busy, error: actError, run } = useAction();
   const done = () => { void reload(); onChanged(); };
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>
         {data?.student.fullName ?? "O‘quvchi"}
-        <Stack direction="row" gap={1} alignItems="center" sx={{ mt: 0.5 }}><Typography variant="body2" color="text.secondary">Qoldiq:</Typography><Coins value={data?.balance ?? 0} /></Stack>
+        <Stack direction="row" gap={1} alignItems="center" sx={{ mt: 0.5 }}><Typography variant="body2" color="text.secondary">Akademik:</Typography><Coins value={data?.academic ?? 0} /><Typography variant="body2" color="text.secondary">Tizim:</Typography><Coins kind="SYSTEM" value={data?.system ?? 0} /></Stack>
       </DialogTitle>
       <DialogContent dividers>
         {(error || actError) && <Alert severity="error" sx={{ mb: 2 }}>{error || actError}</Alert>}
         {manage && (
-          <Stack component="form" direction={{ xs: "column", sm: "row" }} gap={1} sx={{ mb: 2 }} onSubmit={(e) => { e.preventDefault(); void run(async () => { await post("coins/give", { studentIds: [id], amount: Number(give.amount), reason: give.reason }); setGive({ amount: "", reason: "" }); done(); }, "Coin berildi"); }}>
+          <Stack component="form" direction={{ xs: "column", sm: "row" }} gap={1} sx={{ mb: 2 }} onSubmit={(e) => { e.preventDefault(); void run(async () => { await post("coins/give", { studentIds: [id], amount: Number(give.amount), reason: give.reason, kind: give.kind }); setGive({ ...give, amount: "", reason: "" }); done(); }, "Coin berildi"); }}>
+            <TextField select size="small" label="Turi" value={give.kind} onChange={(e) => setGive({ ...give, kind: e.target.value as CoinKind })} sx={{ minWidth: 130 }}>{(Object.keys(KINDS) as CoinKind[]).map((k) => <MenuItem key={k} value={k}>{KINDS[k]}</MenuItem>)}</TextField>
             <TextField size="small" label="Coin" required value={give.amount} onChange={(e) => setGive({ ...give, amount: e.target.value.replace(/\D/g, "").slice(0, 4) })} sx={{ width: { sm: 100 } }} slotProps={{ htmlInput: { inputMode: "numeric" } }} />
             <TextField size="small" label="Nima uchun" required fullWidth value={give.reason} onChange={(e) => setGive({ ...give, reason: e.target.value })} slotProps={{ htmlInput: { maxLength: 150 } }} />
             <Button type="submit" variant="contained" disabled={busy}>Berish</Button>
@@ -387,8 +417,8 @@ function RulesForm({ data, manage, onSaved }: { data: Overview; manage: boolean;
   const [v, setV] = useState<Record<string, string>>(() => Object.fromEntries(RULE_FIELDS.map((k) => [k, String(data.rules[k])])));
   const [startsOn, setStartsOn] = useState(data.rules.startsOn);
   const { busy, error, run } = useAction();
-  const field = (k: RuleKey, label: string, coin = false) => (
-    <TextField size="small" label={label} value={v[k]} disabled={!manage} required onChange={(e) => setV({ ...v, [k]: e.target.value.replace(/\D/g, "").slice(0, 6) })} sx={{ width: { xs: "100%", sm: 190 } }} slotProps={{ htmlInput: { inputMode: "numeric" }, input: coin ? { startAdornment: <InputAdornment position="start"><CoinIcon size={18} /></InputAdornment> } : undefined }} />
+  const field = (k: RuleKey, label: string, coin: CoinKind | null = null) => (
+    <TextField size="small" label={label} value={v[k]} disabled={!manage} required onChange={(e) => setV({ ...v, [k]: e.target.value.replace(/\D/g, "").slice(0, 6) })} sx={{ width: { xs: "100%", sm: 190 } }} slotProps={{ htmlInput: { inputMode: "numeric" }, input: coin ? { startAdornment: <InputAdornment position="start"><CoinIcon size={18} kind={coin} /></InputAdornment> } : undefined }} />
   );
   const row = (icon: ReactNode, tint: Tint, title: string, hint: string, inputs: ReactNode) => (
     <Stack direction={{ xs: "column", md: "row" }} gap={2} alignItems={{ md: "center" }} sx={{ py: 2, "& + &": { borderTop: `1px solid ${tokens.border}` } }}>
@@ -403,11 +433,13 @@ function RulesForm({ data, manage, onSaved }: { data: Overview; manage: boolean;
     <Section title="Coin nima uchun beriladi" subtitle="0 yozilsa, shu manba o‘chadi. O‘zgarish faqat keyingi coinlarga ta’sir qiladi, oldin berilgani o‘zgarmaydi.">
       <form onSubmit={(e) => { e.preventDefault(); void run(async () => { await post("coins/admin/rules", { ...Object.fromEntries(RULE_FIELDS.map((k) => [k, Number(v[k])])), startsOn }); onSaved(); }, "Qoidalar saqlandi"); }}>
         {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
-        {row(<StarOutlineRounded />, "blue", "A’lo baho", `Darsda yoki topshiriqda ${fromMark(data.topMark)} baho.`, <>{field("mark", "Har biriga", true)}{field("marksPerDay", "Kuniga ko‘pi bilan")}</>)}
-        {row(<LocalFireDepartmentOutlined />, "orange", "Davomat seriyasi", "Sababsiz dars qoldirmagan kunlar. Sababli (kasal) kun seriyani uzmaydi.", <>{field("streak", "Har seriyaga", true)}{field("streakDays", "Necha o‘quv kuni")}</>)}
-        {row(<ThumbUpOutlined />, "green", "A’lo xulq", "O‘qituvchi darsda xulqqa 5 qo‘yganda.", <>{field("conduct", "Har biriga", true)}{field("conductPerDay", "Kuniga ko‘pi bilan")}</>)}
-        {row(<WalletOutlined />, "teal", "O‘z vaqtida to‘lov", "Shu oygacha hisoblangan to‘lov oy tugaguncha to‘liq yopilganda.", field("payment", "Oyiga", true))}
-        {row(<PersonOutlineRounded />, "violet", "O‘qituvchi beradigan coin", "Har bir o‘qituvchining limiti. Har oy boshida yangilanadi.", <>{field("teacherMax", "Bir martada", true)}{field("teacherMonthly", "Oyiga jami", true)}</>)}
+        {row(<StarOutlineRounded />, "blue", "A’lo baho", `Darsda yoki topshiriqda ${fromMark(data.topMark)} baho.`, <>{field("mark", "Har biriga", "ACADEMIC")}{field("marksPerDay", "Kuniga ko‘pi bilan")}</>)}
+        {row(<LocalFireDepartmentOutlined />, "orange", "Davomat seriyasi", "Sababsiz dars qoldirmagan kunlar. Sababli (kasal) kun seriyani uzmaydi.", <>{field("streak", "Har seriyaga", "ACADEMIC")}{field("streakDays", "Necha o‘quv kuni")}</>)}
+        {row(<ThumbUpOutlined />, "green", "A’lo xulq", "O‘qituvchi darsda xulqqa 5 qo‘yganda.", <>{field("conduct", "Har biriga", "ACADEMIC")}{field("conductPerDay", "Kuniga ko‘pi bilan")}</>)}
+        {row(<WalletOutlined />, "teal", "O‘z vaqtida to‘lov", "Shu oygacha hisoblangan to‘lov oy tugaguncha to‘liq yopilganda.", field("payment", "Oyiga", "ACADEMIC"))}
+        {row(<PersonOutlineRounded />, "violet", "O‘qituvchi beradigan coin", "Har bir o‘qituvchining limiti. Har oy boshida yangilanadi.", <>{field("teacherMax", "Bir martada", "ACADEMIC")}{field("teacherMonthly", "Oyiga jami", "ACADEMIC")}</>)}
+        {row(<LocalFireDepartmentOutlined />, "teal", "Har kuni kirish", "O‘quvchi sayt yoki ilovaga kirgan kun. Bir kun qoldirsa, seriya noldan boshlanadi.", <>{field("visit", "Har kunga", "SYSTEM")}{field("visitStreak", "Seriya uchun", "SYSTEM")}{field("visitDays", "Necha kun ketma-ket")}</>)}
+        {row(<GavelRounded />, "orange", "NIS auksion", "Taklifning qancha foizini tizim coin bilan to‘lash mumkin.", field("auctionShare", "Ko‘pi bilan, %"))}
         {row(<EventAvailableOutlined />, "slate", "Hisoblash boshlangan sana", "Undan oldingi baho va davomatga coin berilmaydi.", <TextField size="small" type="date" label="Sana" value={startsOn} disabled={!manage} required onChange={(e) => setStartsOn(e.target.value)} sx={{ width: { xs: "100%", sm: 190 } }} slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: todayIso() } }} />)}
         {manage && <Stack direction="row" justifyContent="flex-end" sx={{ pt: 2 }}><Button type="submit" variant="contained" disabled={busy}>{busy ? "Saqlanmoqda…" : "Saqlash"}</Button></Stack>}
       </form>
@@ -465,15 +497,16 @@ export function GiveCoinsPage() {
 }
 
 /* ───────────── pupil and parent ───────────── */
-type Wallet = { balance: number; earned: number; spent: number; streak: { days: number; goal: number; coins: number }; rules: { mark: number; topMark: number; conduct: number; payment: number; streak: number; streakDays: number }; items: Entry[]; total: number; pageSize: number };
+type Wallet = { academic: number; system: number; earned: number; spent: number; visits: { days: number; goal: number; coins: number; daily: number }; streak: { days: number; goal: number; coins: number }; rules: { mark: number; topMark: number; conduct: number; payment: number; streak: number; streakDays: number }; items: Entry[]; total: number; pageSize: number };
 type Shop = { balance: number; canBuy: boolean; rewards: Reward[]; orders: { id: string; name: string; price: number; status: string; note: string; createdAt: string }[] };
 
 export function CabinetCoinsPage() {
   const { child } = useCabinet();
   const [tab, setTab] = useState("history"),
     [page, setPage] = useState(1),
+    [kind, setKind] = useState<CoinKind | "">(""),
     [buying, setBuying] = useState<Reward | null>(null);
-  const wallet = useLoad<Wallet>(`coins/wallet/${child.id}${qs({ page })}`);
+  const wallet = useLoad<Wallet>(`coins/wallet/${child.id}${qs({ page, kind })}`);
   const shop = useLoad<Shop>(`coins/shop/${child.id}`);
   const act = useAction();
   const w = wallet.data;
@@ -483,17 +516,29 @@ export function CabinetCoinsPage() {
     <Box>
       <PageHeader title="Coinlarim" />
       {(wallet.error || shop.error) && <Alert severity="error" sx={{ mb: 2 }}>{wallet.error || shop.error}</Alert>}
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2, mb: 3 }}>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, mb: 3 }}>
         <Paper variant="outlined" sx={{ p: 2.5, bgcolor: "#FFFBEB", borderColor: "#FCD34D" }}>
-          <Typography variant="body2" sx={{ color: "#92400E" }}>Hozirgi coin</Typography>
-          <Box sx={{ fontSize: "2rem", color: "#78350F", fontFamily: tokens.heading }}>{w ? <Coins value={w.balance} size={34} /> : <Skeleton width={90} />}</Box>
-          <Typography variant="body2" sx={{ color: "#92400E" }}>Yig‘ilgan {num(w?.earned ?? 0)} · sarflangan {num(w?.spent ?? 0)}</Typography>
+          <Typography variant="body2" sx={{ color: "#92400E" }}>Akademik coin</Typography>
+          <Box sx={{ fontSize: "2rem", color: "#78350F", fontFamily: tokens.heading }}>{w ? <Coins value={w.academic} size={34} /> : <Skeleton width={90} />}</Box>
+          <Typography variant="body2" sx={{ color: "#92400E" }}>Sovg‘a va auksion uchun</Typography>
+        </Paper>
+        <Paper variant="outlined" sx={{ p: 2.5, bgcolor: "#F0FDFA", borderColor: "#5EEAD4" }}>
+          <Typography variant="body2" sx={{ color: "#115E59" }}>Tizim coin</Typography>
+          <Box sx={{ fontSize: "2rem", color: "#134E4A", fontFamily: tokens.heading }}>{w ? <Coins kind="SYSTEM" value={w.system} size={34} /> : <Skeleton width={90} />}</Box>
+          <Typography variant="body2" sx={{ color: "#115E59" }}>NIS GAME uchun</Typography>
         </Paper>
         {!!w?.streak.coins && (
           <Paper variant="outlined" sx={{ p: 2.5 }}>
             <Stack direction="row" gap={1} alignItems="center"><LocalFireDepartmentOutlined sx={{ color: tokens.accent }} /><Typography fontWeight={700}>Davomat seriyasi: {w.streak.days} / {w.streak.goal} kun</Typography></Stack>
             <LinearProgress variant="determinate" color="secondary" value={Math.min(100, (w.streak.days / w.streak.goal) * 100)} aria-label="Davomat seriyasi" sx={{ my: 1.5, height: 10, borderRadius: 5 }} />
             <Typography variant="body2" color="text.secondary">Yana {Math.max(0, w.streak.goal - w.streak.days)} o‘quv kuni dars qoldirmasa, {w.streak.coins} coin. Bugungi kun ertaga qo‘shiladi.</Typography>
+          </Paper>
+        )}
+        {!!(w?.visits.coins || w?.visits.daily) && (
+          <Paper variant="outlined" sx={{ p: 2.5 }}>
+            <Stack direction="row" gap={1} alignItems="center"><EventAvailableOutlined sx={{ color: "#0F766E" }} /><Typography fontWeight={700}>Kirish seriyasi: {w.visits.days} kun</Typography></Stack>
+            <LinearProgress variant="determinate" value={((w.visits.days % w.visits.goal || (w.visits.days ? w.visits.goal : 0)) / w.visits.goal) * 100} aria-label="Kirish seriyasi" sx={{ my: 1.5, height: 10, borderRadius: 5, "& .MuiLinearProgress-bar": { bgcolor: "#0F766E" } }} />
+            <Typography variant="body2" color="text.secondary">{[w.visits.daily && `Har kuni ${w.visits.daily} coin`, w.visits.coins && `har ${w.visits.goal} kunda yana ${w.visits.coins} coin`].filter(Boolean).join(", ")}. Bir kun qoldirsa, noldan boshlanadi.</Typography>
           </Paper>
         )}
       </Box>
@@ -503,6 +548,9 @@ export function CabinetCoinsPage() {
       {act.error && !buying && <Alert severity="error" sx={{ mb: 2 }}>{act.error}</Alert>}
       {tab === "history" && w && (
         <Section title="Coin nima uchun olingan" subtitle={[w.rules.mark && `${fromMark(w.rules.topMark)} baho: ${w.rules.mark}`, w.rules.conduct && `a’lo xulq: ${w.rules.conduct}`, w.rules.streak && `${w.rules.streakDays} kun davomat: ${w.rules.streak}`, w.rules.payment && `o‘z vaqtida to‘lov: ${w.rules.payment}`].filter(Boolean).join(" · ")}>
+          <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mb: 1 }}>
+            {(["", "ACADEMIC", "SYSTEM"] as const).map((k) => <Chip key={k} label={k ? KINDS[k] : "Barchasi"} color={kind === k ? "primary" : "default"} variant={kind === k ? "filled" : "outlined"} onClick={() => { setKind(k); setPage(1); }} />)}
+          </Stack>
           {w.items.length ? w.items.map((e) => <EntryRow key={e.id} e={e} />) : <EmptyState compact title="Hali coin yo‘q" description="A’lo baho ol, dars qoldirma: birinchi coinlaring shu yerda chiqadi." />}
           {w.total > w.pageSize && <Pagination sx={{ mt: 2 }} page={page} count={Math.ceil(w.total / w.pageSize)} onChange={(_, p) => setPage(p)} size="small" />}
         </Section>
@@ -519,7 +567,7 @@ export function CabinetCoinsPage() {
                   {r.description && <Typography variant="body2" color="text.secondary">{r.description}</Typography>}
                   <Box sx={{ flex: 1 }} />
                   <Coins value={r.price} size={22} />
-                  {r.stock === 0 ? <Button disabled variant="outlined">Tugagan</Button> : lack > 0 ? <Button disabled variant="outlined">Yana {num(lack)} coin kerak</Button> : shop.data!.canBuy ? <Button variant="contained" onClick={() => { act.setError(""); setBuying(r); }}>Olish</Button> : <Typography variant="body2" color="success.main">Coin yetadi</Typography>}
+                  {r.stock === 0 ? <Button disabled variant="outlined">Tugagan</Button> : lack > 0 ? <Button disabled variant="outlined">Yana {num(lack)} akademik coin kerak</Button> : shop.data!.canBuy ? <Button variant="contained" onClick={() => { act.setError(""); setBuying(r); }}>Olish</Button> : <Typography variant="body2" color="success.main">Coin yetadi</Typography>}
                 </Stack>
               </Paper>
             );

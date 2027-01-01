@@ -110,9 +110,12 @@ export async function gameLink() {
 export const imageUrl = (id: string) => `${base}/api/coins/image/${encodeURIComponent(id)}`;
 
 /* ───── Response types ───── */
-export type CoinEntry = { id: string; source: string; amount: number; reason: string; onDate: string; voidedAt: string | null; voidReason: string; givenBy?: string | null };
+export type CoinKind = "ACADEMIC" | "SYSTEM";
+export type CoinEntry = { id: string; kind: CoinKind; source: string; amount: number; reason: string; onDate: string; voidedAt: string | null; voidReason: string; givenBy?: string | null };
 export type CoinWallet = {
-  balance: number;
+  academic: number;
+  system: number;
+  visits: { days: number; goal: number; coins: number; daily: number };
   earned: number;
   spent: number;
   streak: { days: number; goal: number; coins: number };
@@ -123,6 +126,22 @@ export type CoinWallet = {
 };
 export type Reward = { id: string; name: string; description: string; price: number; stock: number | null; imageId: string | null };
 export type CoinShop = { balance: number; canBuy: boolean; rewards: Reward[]; orders: { id: string; name: string; price: number; status: string; note: string; createdAt: string }[] };
+export type AuctionLot = {
+  id: string;
+  name: string;
+  description: string;
+  imageId: string | null;
+  startPrice: number;
+  step: number;
+  startsAt: string;
+  endsAt: string;
+  status: "OPEN" | "SOLD" | "UNSOLD" | "GIVEN" | "CANCELLED";
+  price: number;
+  minBid: number;
+  leader: { id: string; fullName: string; className: string | null } | null;
+  bidCount: number;
+};
+export type AuctionFeed = { now: string; academic: number; system: number; share: number; canBid: boolean; items: AuctionLot[] };
 export type TeacherCoins = { groups: { id: string; name: string; students: { id: string; fullName: string }[] }[]; limit: number; used: number; maxOnce: number; recent: (CoinEntry & { student: string })[] };
 export type User = { id: string; name: string; phone: string | null; role: string };
 export type Subject = { id: string; name: string; color: string };

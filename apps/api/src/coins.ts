@@ -1,5 +1,9 @@
 /**
- * Coins: pupils earn them at school and spend them in the reward shop.
+ * Coins: pupils earn them at school and spend them in the reward shop, the auction and NIS GAME.
+ *
+ * There are two kinds. ACADEMIC coins come from study (marks, conduct, attendance, teachers) and buy gifts.
+ * SYSTEM coins come from everything else (daily visits, the game) and are spent in the game; an auction
+ * bid may contain a limited share of them.
  *
  * Automatic coins (top marks, attendance streaks, excellent conduct, tuition paid on time) are never
  * written by the journal itself. syncCoins() compares the school records with the ledger and adds what is
@@ -44,11 +48,15 @@ const RULES = {
   payment: { def: 20, min: 0, max: 1000, label: "O‘z vaqtida to‘lov" },
   teacherMonthly: { def: 200, min: 0, max: 100000, label: "O‘qituvchining oylik limiti" },
   teacherMax: { def: 10, min: 1, max: 1000, label: "Bir martalik coin" },
+  visit: { def: 1, min: 0, max: 1000, label: "Har kungi kirish" },
+  visitStreak: { def: 5, min: 0, max: 1000, label: "Kirish seriyasi" },
+  visitDays: { def: 7, min: 2, max: 60, label: "Kirish seriyasi uzunligi" },
+  auctionShare: { def: 20, min: 0, max: 100, label: "Auksionda tizim coin ulushi" },
 } as const;
 type RuleKey = keyof typeof RULES;
 type Rules = Record<RuleKey, number> & { startsOn: string };
 
-async function coinRules(tx: Db = db): Promise<Rules> {
+export async function coinRules(tx: Db = db): Promise<Rules> {
   const defaults = Object.fromEntries(Object.entries(RULES).map(([k, r]) => [k, r.def])) as Record<RuleKey, number>;
   const s =
     (await tx.setting.findUnique({ where: { key: "coins" } })) ??
@@ -232,9 +240,39 @@ async function streakNow(studentId: string, rules: Rules) {
   return n;
 }
 
-export async function balanceOf(tx: Db, studentId: string) {
-  const r = await tx.coinEntry.aggregate({ where: { studentId, voidedAt: null }, _sum: { amount: true } });
+export type CoinKind = "ACADEMIC" | "SYSTEM";
+export async function balanceOf(tx: Db, studentId: string, kind: CoinKind) {
+  const r = await tx.coinEntry.aggregate({ where: { studentId, kind, voidedAt: null }, _sum: { amount: true } });
   return r._sum.amount ?? 0;
+}
+export async function balancesOf(tx: Db, studentId: string) {
+  const rows = await tx.coinEntry.groupBy({ by: ["kind"], where: { studentId, voidedAt: null }, _sum: { amount: true } });
+  const of = (k: CoinKind) => rows.find((r) => r.kind === k)?._sum.amount ?? 0;
+  return { academic: of("ACADEMIC"), system: of("SYSTEM") };
+}
+
+/** Counts today's visit of a pupil and pays for it; every visitDays-th day in a row brings the bonus. Runs once a day. */
+async function visit(studentId: string) {
+  const on = day(today()),
+    key = `visit:${studentId}:${today()}`;
+  if (await db.coinEntry.findUnique({ where: { key }, select: { id: true } })) return;
+  const rules = await coinRules();
+  if (!rules.visit && !rules.visitStreak) return;
+  const yesterday = iso(new Date(on.getTime() - 86400000));
+  const last = await db.coinEntry.findUnique({ where: { key: `visit:${studentId}:${yesterday}` }, select: { basis: true } });
+  const days = (last?.basis ?? 0) + 1;
+  const base = { studentId, kind: "SYSTEM", onDate: on, basis: days };
+  const rows: Prisma.CoinEntryCreateManyInput[] = [{ ...base, source: "VISIT", key, amount: rules.visit, reason: "Bugun tizimga kirdi" }];
+  if (rules.visitStreak && days % rules.visitDays === 0) rows.push({ ...base, source: "VISIT_STREAK", key: `visit-streak:${studentId}:${today()}`, amount: rules.visitStreak, reason: `${days} kun ketma-ket kirdi` });
+  // Two tabs opened together: the unique key keeps one row.
+  await db.coinEntry.createMany({ data: rows, skipDuplicates: true });
+}
+
+/** Days in a row up to today, or up to yesterday while today is not counted yet. */
+async function visitsNow(studentId: string) {
+  const on = day(today()).getTime();
+  const rows = await db.coinEntry.findMany({ where: { studentId, source: "VISIT", onDate: { gte: new Date(on - 86400000) } }, orderBy: { onDate: "desc" }, take: 1, select: { basis: true } });
+  return rows[0]?.basis ?? 0;
 }
 
 export function startCoins() {
@@ -250,7 +288,7 @@ export function int(v: unknown, min: number, max: number, label: string) {
 }
 const monthStart = () => new Date(today().slice(0, 8) + "01T00:00:00+05:00");
 const usedThisMonth = async (tx: Db, userId: string) => (await tx.coinEntry.aggregate({ where: { givenById: userId, source: "TEACHER", voidedAt: null, createdAt: { gte: monthStart() } }, _sum: { amount: true } }))._sum.amount ?? 0;
-const entrySelect = { id: true, source: true, amount: true, reason: true, onDate: true, createdAt: true, voidedAt: true, voidReason: true, givenBy: { select: { name: true } } } satisfies Prisma.CoinEntrySelect;
+const entrySelect = { id: true, kind: true, source: true, amount: true, reason: true, onDate: true, createdAt: true, voidedAt: true, voidReason: true, givenBy: { select: { name: true } } } satisfies Prisma.CoinEntrySelect;
 const rewardSelect = { id: true, name: true, description: true, price: true, stock: true, active: true, imageId: true } satisfies Prisma.RewardSelect;
 
 /** Pupils a teacher may reward: those they teach, and their homeroom class. */
@@ -274,6 +312,15 @@ async function teacherGroups(userId: string) {
   );
 }
 
+/** A gift or auction picture must be a small image this administrator has just uploaded. */
+export async function checkImage(tx: Tx, id: string, userId: string) {
+  const f = await tx.storedFile.findFirst({ where: { id, createdById: userId }, select: { mime: true, size: true } });
+  if (!f || !["image/jpeg", "image/png", "image/webp"].includes(f.mime)) throw new BadRequestException("Rasm JPG, PNG yoki WEBP bo‘lsin");
+  if (f.size > 3 * 1024 * 1024) throw new BadRequestException("Rasm 3 MB dan oshmasin");
+}
+/** Deletes a replaced picture unless something else still uses it. */
+export const dropImage = (tx: Tx, id: string) => tx.storedFile.deleteMany({ where: { id, rewards: { none: {} }, auctions: { none: {} }, homework: { none: {} }, submissions: { none: {} } } });
+
 /** Cancels an open order: the coins and the stock item go back. */
 async function cancelOrder(tx: Tx, id: string, byId: string, note: string, studentId?: string) {
   await lockCoins(tx);
@@ -290,31 +337,38 @@ export class CoinsController {
   /* ───── Pupil and parent ───── */
 
   @Get("balance/:studentId") async balance(@Req() req: Request, @Param("studentId") id: string) {
-    await child(req, id);
+    const { user } = await child(req, id);
+    if (user.role === "STUDENT") await visit(id);
     await syncCoins([id]);
-    return { balance: await balanceOf(db, id) };
+    const b = await balancesOf(db, id);
+    // "balance" is what buys gifts; phone apps installed before the second kind existed read only that.
+    return { balance: b.academic, ...b };
   }
 
   /** Balance, current streak, what earns coins, and every movement with its reason. */
-  @Get("wallet/:studentId") async wallet(@Req() req: Request, @Param("studentId") id: string, @Query("page") p: unknown) {
-    await child(req, id);
+  @Get("wallet/:studentId") async wallet(@Req() req: Request, @Param("studentId") id: string, @Query("page") p: unknown, @Query("kind") k: unknown) {
+    const { user } = await child(req, id);
     const page = pageOf(p);
+    if (user.role === "STUDENT") await visit(id);
     await syncCoins([id]);
     const rules = await coinRules(),
-      where = { studentId: id };
-    const [items, total, sums, balance, streak] = await Promise.all([
+      where = { studentId: id, amount: { not: 0 }, ...(k === "ACADEMIC" || k === "SYSTEM" ? { kind: k } : {}) };
+    const [items, total, sums, balances, streak, visits] = await Promise.all([
       db.coinEntry.findMany({ where, select: entrySelect, orderBy: [{ onDate: "desc" }, { createdAt: "desc" }, { id: "asc" }], skip: (page - 1) * PAGE, take: PAGE }),
       db.coinEntry.count({ where }),
-      db.coinEntry.groupBy({ by: ["source"], where: { ...where, voidedAt: null }, _sum: { amount: true } }),
-      balanceOf(db, id),
+      db.coinEntry.groupBy({ by: ["source"], where: { studentId: id, voidedAt: null }, _sum: { amount: true } }),
+      balancesOf(db, id),
       streakNow(id, rules),
+      visitsNow(id),
     ]);
     const sum = (f: (s: string) => boolean) => sums.filter((s) => f(s.source)).reduce((n, s) => n + (s._sum.amount ?? 0), 0);
     return {
-      balance,
+      balance: balances.academic,
+      ...balances,
       earned: sum((s) => s !== "SPEND"),
       spent: -sum((s) => s === "SPEND"),
       streak: { days: streak, goal: rules.streakDays, coins: rules.streak },
+      visits: { days: visits, goal: rules.visitDays, coins: rules.visitStreak, daily: rules.visit },
       rules: { mark: rules.mark, topMark: topMark(await maxMark()), conduct: rules.conduct, payment: rules.payment, streak: rules.streak, streakDays: rules.streakDays },
       items: items.map((e) => ({ ...e, onDate: iso(e.onDate), givenBy: e.givenBy?.name ?? null })),
       total,
@@ -327,7 +381,7 @@ export class CoinsController {
     const { user } = await child(req, id);
     await syncCoins([id]);
     const [balance, rewards, orders] = await Promise.all([
-      balanceOf(db, id),
+      balanceOf(db, id, "ACADEMIC"),
       db.reward.findMany({ where: { active: true }, select: rewardSelect, orderBy: [{ price: "asc" }, { name: "asc" }] }),
       db.rewardOrder.findMany({ where: { studentId: id }, select: { id: true, name: true, price: true, status: true, note: true, createdAt: true, handledAt: true }, orderBy: { createdAt: "desc" }, take: 50 }),
     ]);
@@ -348,11 +402,11 @@ export class CoinsController {
       if (!r) throw new NotFoundException("Sovg‘a topilmadi");
       if (r.price !== b.price) throw new ConflictException("Narx o‘zgargan. Sahifani yangilang.");
       if (r.stock !== null && r.stock < 1) throw new ConflictException("Sovg‘a tugagan");
-      if ((await balanceOf(tx, studentId)) < r.price) throw new ConflictException("Coin yetarli emas");
+      if ((await balanceOf(tx, studentId, "ACADEMIC")) < r.price) throw new ConflictException("Akademik coin yetarli emas");
       if (r.stock !== null) await tx.reward.update({ where: { id: r.id }, data: { stock: { decrement: 1 } } });
       const order = await tx.rewardOrder.create({ data: { rewardId: r.id, studentId, name: r.name, price: r.price } });
       await tx.coinEntry.create({ data: { studentId, source: "SPEND", key: `order:${order.id}`, amount: -r.price, reason: `Sovg‘a: ${r.name}`, onDate: day(today()) } });
-      return { id: order.id, balance: await balanceOf(tx, studentId) };
+      return { id: order.id, balance: await balanceOf(tx, studentId, "ACADEMIC") };
     });
   }
 
@@ -364,9 +418,9 @@ export class CoinsController {
     return { ok: true };
   }
 
-  /** Gift picture. Open to anyone who has its random id (an <img> cannot send the app's token); only files used by a gift are served. */
+  /** Gift picture. Open to anyone who has its random id (an <img> cannot send the app's token); only files used by a gift or an auction are served. */
   @Get("image/:id") async image(@Res() res: Response, @Param("id") id: string) {
-    const f = await db.storedFile.findFirst({ where: { id, rewards: { some: {} } } });
+    const f = await db.storedFile.findFirst({ where: { id, OR: [{ rewards: { some: {} } }, { auctions: { some: {} } }] } });
     if (!f || !f.mime.startsWith("image/")) throw new NotFoundException();
     res.setHeader("Content-Type", f.mime);
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -389,11 +443,14 @@ export class CoinsController {
     return { groups, limit: rules.teacherMonthly, used, maxOnce: rules.teacherMax, recent: recent.map(({ givenBy: _g, ...e }) => ({ ...e, onDate: iso(e.onDate), student: e.student.fullName })) };
   }
 
-  /** Coins by hand. A teacher has a monthly limit and rewards only pupils they teach; an administrator has neither. */
+  /** Coins by hand. A teacher has a monthly limit, rewards only pupils they teach and gives academic coins; an administrator has no limit and picks the kind. */
   @Post("give") async give(@Req() req: Request, @Body() raw: unknown) {
     const u = await current(req);
     if (u.role !== "TEACHER" && u.role !== "ADMIN") throw new ForbiddenException();
-    const b = fields(raw, ["studentIds", "amount", "reason"]);
+    const b = fields(raw, ["studentIds", "amount", "reason", "kind"]);
+    const kind: CoinKind = b.kind === "SYSTEM" ? "SYSTEM" : "ACADEMIC";
+    if (b.kind !== undefined && b.kind !== kind) throw new BadRequestException("Coin turini tanlang");
+    if (kind === "SYSTEM" && u.role !== "ADMIN") throw new ForbiddenException("O‘qituvchi faqat akademik coin beradi");
     const reason = text(b.reason, 150);
     if (reason.length < 3) throw new BadRequestException("Sababini yozing");
     if (!Array.isArray(b.studentIds) || !b.studentIds.length || b.studentIds.length > 60) throw new BadRequestException("O‘quvchini tanlang");
@@ -412,8 +469,8 @@ export class CoinsController {
         const left = rules.teacherMonthly - (await usedThisMonth(tx, u.id));
         if (amount * ids.length > left) throw new ConflictException(`Oylik limitingizdan ${Math.max(0, left)} coin qoldi`);
       }
-      await tx.coinEntry.createMany({ data: ids.map((studentId) => ({ studentId, source: "TEACHER", key: `give:${randomUUID()}`, amount, reason, onDate: day(today()), givenById: u.id })) });
-      await audit(tx, u, "COINS_GIVEN", ids.length === 1 ? ids[0] : "many", { amount, reason, students: ids.length });
+      await tx.coinEntry.createMany({ data: ids.map((studentId) => ({ studentId, kind, source: "TEACHER", key: `give:${randomUUID()}`, amount, reason, onDate: day(today()), givenById: u.id })) });
+      await audit(tx, u, "COINS_GIVEN", ids.length === 1 ? ids[0] : "many", { amount, reason, kind, students: ids.length });
       return { ok: true, count: ids.length };
     });
   }
@@ -424,12 +481,11 @@ export class CoinsController {
     await admin(req);
     await syncCoins();
     const [bySource, pending] = await Promise.all([
-      db.coinEntry.groupBy({ by: ["source"], where: { voidedAt: null, student: { archivedAt: null } }, _sum: { amount: true }, _count: true }),
+      db.coinEntry.groupBy({ by: ["source", "kind"], where: { voidedAt: null, student: { archivedAt: null } }, _sum: { amount: true } }),
       db.rewardOrder.count({ where: { status: "PENDING" } }),
     ]);
-    const sources = Object.fromEntries(bySource.map((s) => [s.source, s._sum.amount ?? 0]));
-    const earned = bySource.reduce((n, s) => n + (s.source === "SPEND" ? 0 : (s._sum.amount ?? 0)), 0);
-    return { earned, spent: -(sources.SPEND ?? 0), sources, pending, rules: await coinRules(), limits: RULES, topMark: topMark(await maxMark()) };
+    const sum = (f: (s: { source: string; kind: string }) => boolean) => bySource.filter(f).reduce((n, s) => n + (s._sum.amount ?? 0), 0);
+    return { earned: sum((s) => s.source !== "SPEND"), spent: -sum((s) => s.source === "SPEND"), academic: sum((s) => s.kind === "ACADEMIC"), system: sum((s) => s.kind === "SYSTEM"), pending, rules: await coinRules(), limits: RULES, topMark: topMark(await maxMark()) };
   }
 
   @Post("admin/rules") async saveRules(@Req() req: Request, @Body() raw: unknown) {
@@ -474,13 +530,9 @@ export class CoinsController {
       await lockCoins(tx);
       const old = id ? await tx.reward.findUnique({ where: { id } }) : null;
       if (id && !old) throw new NotFoundException("Sovg‘a topilmadi");
-      if (data.imageId && data.imageId !== old?.imageId) {
-        const f = await tx.storedFile.findFirst({ where: { id: data.imageId, createdById: u.id }, select: { mime: true, size: true } });
-        if (!f || !["image/jpeg", "image/png", "image/webp"].includes(f.mime)) throw new BadRequestException("Rasm JPG, PNG yoki WEBP bo‘lsin");
-        if (f.size > 3 * 1024 * 1024) throw new BadRequestException("Rasm 3 MB dan oshmasin");
-      }
+      if (data.imageId && data.imageId !== old?.imageId) await checkImage(tx, data.imageId, u.id);
       const saved = id ? await tx.reward.update({ where: { id }, data, select: rewardSelect }) : await tx.reward.create({ data, select: rewardSelect });
-      if (old?.imageId && old.imageId !== data.imageId) await tx.storedFile.deleteMany({ where: { id: old.imageId, rewards: { none: {} }, homework: { none: {} }, submissions: { none: {} } } });
+      if (old?.imageId && old.imageId !== data.imageId) await dropImage(tx, old.imageId);
       await audit(tx, u, id ? "REWARD_UPDATED" : "REWARD_CREATED", saved.id, { name: data.name, price: data.price, stock: data.stock, active: data.active });
       return saved;
     });
@@ -517,28 +569,26 @@ export class CoinsController {
     return { ok: true };
   }
 
-  /** Pupils by balance, richest first. */
+  /** Pupils by academic coins, richest first. */
   @Get("admin/students") async students(@Req() req: Request, @Query("q") q: unknown, @Query("page") p: unknown) {
     await admin(req);
     const page = pageOf(p),
       search = optText(q, 100);
     const [list, sums] = await Promise.all([
       db.student.findMany({ where: { archivedAt: null, ...(search ? { OR: [{ fullName: { contains: search, mode: "insensitive" } }, { code: { contains: search, mode: "insensitive" } }] } : {}) }, select: studentSelect() }),
-      db.coinEntry.groupBy({ by: ["studentId", "source"], where: { voidedAt: null }, _sum: { amount: true } }),
+      db.coinEntry.groupBy({ by: ["studentId", "source", "kind"], where: { voidedAt: null }, _sum: { amount: true } }),
     ]);
-    const totals = new Map<string, { earned: number; spent: number }>();
+    const totals = new Map<string, { earned: number; spent: number; academic: number; system: number }>();
     for (const s of sums) {
-      const t = totals.get(s.studentId) ?? { earned: 0, spent: 0 };
+      const t = totals.get(s.studentId) ?? { earned: 0, spent: 0, academic: 0, system: 0 };
+      t[s.kind === "SYSTEM" ? "system" : "academic"] += s._sum.amount ?? 0;
       if (s.source === "SPEND") t.spent -= s._sum.amount ?? 0;
       else t.earned += s._sum.amount ?? 0;
       totals.set(s.studentId, t);
     }
     const rows = list
-      .map((s) => {
-        const t = totals.get(s.id) ?? { earned: 0, spent: 0 };
-        return { ...flat(s), ...t, balance: t.earned - t.spent };
-      })
-      .sort((a, b) => b.balance - a.balance || a.fullName.localeCompare(b.fullName));
+      .map((s) => ({ ...flat(s), ...(totals.get(s.id) ?? { earned: 0, spent: 0, academic: 0, system: 0 }) }))
+      .sort((a, b) => b.academic - a.academic || b.system - a.system || a.fullName.localeCompare(b.fullName));
     return { items: rows.slice((page - 1) * PAGE, page * PAGE), total: rows.length, page, pageSize: PAGE };
   }
 
@@ -546,8 +596,8 @@ export class CoinsController {
     await admin(req);
     const s = await db.student.findUnique({ where: { id }, select: studentSelect() });
     if (!s) throw new NotFoundException("O‘quvchi topilmadi");
-    const items = await db.coinEntry.findMany({ where: { studentId: id }, select: entrySelect, orderBy: [{ onDate: "desc" }, { createdAt: "desc" }], take: 200 });
-    return { student: flat(s), balance: await balanceOf(db, id), items: items.map((e) => ({ ...e, onDate: iso(e.onDate), givenBy: e.givenBy?.name ?? null })) };
+    const items = await db.coinEntry.findMany({ where: { studentId: id, amount: { not: 0 } }, select: entrySelect, orderBy: [{ onDate: "desc" }, { createdAt: "desc" }], take: 200 });
+    return { student: flat(s), ...(await balancesOf(db, id)), items: items.map((e) => ({ ...e, onDate: iso(e.onDate), givenBy: e.givenBy?.name ?? null })) };
   }
 
   @Post("admin/entries/:id/void") async voidEntry(@Req() req: Request, @Param("id") id: string, @Body() raw: unknown) {
@@ -557,7 +607,7 @@ export class CoinsController {
       await lockCoins(tx);
       const e = await tx.coinEntry.findUnique({ where: { id } });
       if (!e) throw new NotFoundException();
-      if (e.source === "SPEND") throw new BadRequestException("Sarflangan coin bu yerda bekor qilinmaydi. Sovg‘ani buyurtmalar bo‘limida bekor qiling.");
+      if (e.source === "SPEND") throw new BadRequestException("Sarflangan coin bu yerda bekor qilinmaydi. Sovg‘a buyurtmasini yoki auksionni o‘z bo‘limida bekor qiling.");
       if (e.voidedAt) throw new ConflictException("Allaqachon bekor qilingan");
       await tx.coinEntry.update({ where: { id }, data: { voidedAt: new Date(), voidedById: u.id, voidReason: reason } });
       await audit(tx, u, "COINS_VOIDED", id, { amount: e.amount, reason });

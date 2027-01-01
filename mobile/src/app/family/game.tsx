@@ -8,7 +8,7 @@ import { c } from "../../lib/theme";
 
 const FACTS: { icon: keyof typeof Ionicons.glyphMap; text: string }[] = [
   { icon: "hammer", text: "Qal'angni qur, konlardan oltin yig', devor bilan o'ra." },
-  { icon: "star", text: "Maktabda olgan coinlaring o'yinda oltinga aylanadi." },
+  { icon: "flame", text: "Tizim coinlaring o'yinda oltinga aylanadi. Ularni har kuni kirib yig'asan." },
   { icon: "time", text: "Dars vaqtida va kechasi o'yin yopiq. Konlar baribir ishlayveradi." },
 ];
 
